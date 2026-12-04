@@ -1,6 +1,6 @@
 # Maven & build outputs
 target/
-dist/
+
 
 # Java compiled & logs
 *.class
@@ -8,7 +8,6 @@ dist/
 
 # Native binaries & local databases
 *.dll
-*.exe
 *.msi
 *.db
 *.db-wal

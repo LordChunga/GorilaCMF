@@ -1,0 +1,30 @@
+# Maven & build outputs
+target/
+dist/
+
+# Java compiled & logs
+*.class
+*.log
+
+# Native binaries & local databases
+*.dll
+*.exe
+*.msi
+*.db
+*.db-wal
+*.db-shm
+*.bak
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
+
+# Local overrides & temp tooling
+database.properties.local
+.github/modernize/

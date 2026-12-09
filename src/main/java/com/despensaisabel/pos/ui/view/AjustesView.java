@@ -12,10 +12,12 @@ import javafx.scene.layout.VBox;
 
 public class AjustesView extends VBox {
 
+    private final ArcaConfigPane arcaConfigPane;
     private final PaymentConfigPane paymentConfigPane;
     private final AuditAndBackupPane auditAndBackupPane;
     private final AppUpdatePane appUpdatePane;
 
+    private final Button arcaTabBtn = new Button("Facturación ARCA");
     private final Button interestsTabBtn = new Button("Intereses por Método de Pago");
     private final Button auditTabBtn = new Button("Auditoría y Backups");
     private final Button updateTabBtn = new Button("Actualizaciones y Datos");
@@ -26,32 +28,38 @@ public class AjustesView extends VBox {
 
         Label title = new Label("Ajustes");
         title.getStyleClass().add("page-title");
-        Label subtitle = new Label("Intereses automáticos, auditoría, copias de seguridad y actualizaciones de GorillaCMF.");
+        Label subtitle = new Label("Facturación electrónica ARCA, intereses automáticos, auditoría, copias de seguridad y actualizaciones.");
         subtitle.getStyleClass().add("muted-text");
         VBox header = new VBox(4, title, subtitle);
 
+        this.arcaConfigPane = new ArcaConfigPane(controller);
         this.paymentConfigPane = new PaymentConfigPane(controller);
         this.auditAndBackupPane = new AuditAndBackupPane(controller);
         this.appUpdatePane = new AppUpdatePane(controller);
 
+        arcaTabBtn.getStyleClass().add("subtab-button");
         interestsTabBtn.getStyleClass().add("subtab-button");
         auditTabBtn.getStyleClass().add("subtab-button");
         updateTabBtn.getStyleClass().add("subtab-button");
 
+        arcaTabBtn.setOnAction(e -> {
+            selectTab(0, arcaConfigPane);
+            arcaConfigPane.refresh();
+        });
         interestsTabBtn.setOnAction(e -> {
-            selectTab(0, paymentConfigPane);
+            selectTab(1, paymentConfigPane);
             paymentConfigPane.refresh();
         });
         auditTabBtn.setOnAction(e -> {
-            selectTab(1, auditAndBackupPane);
+            selectTab(2, auditAndBackupPane);
             auditAndBackupPane.refresh();
         });
         updateTabBtn.setOnAction(e -> {
-            selectTab(2, appUpdatePane);
+            selectTab(3, appUpdatePane);
             appUpdatePane.refresh();
         });
 
-        HBox subTabs = new HBox(8, interestsTabBtn, auditTabBtn, updateTabBtn);
+        HBox subTabs = new HBox(8, arcaTabBtn, interestsTabBtn, auditTabBtn, updateTabBtn);
 
         VBox panel = new VBox(14, subTabs, contentHost);
         panel.getStyleClass().add("panel");
@@ -60,17 +68,23 @@ public class AjustesView extends VBox {
         VBox.setVgrow(panel, Priority.ALWAYS);
 
         getChildren().addAll(header, panel);
-        selectTab(0, paymentConfigPane);
+        selectTab(0, arcaConfigPane);
+    }
+
+    public void openArcaTab() {
+        selectTab(0, arcaConfigPane);
+        arcaConfigPane.refresh();
     }
 
     public void refresh() {
+        arcaConfigPane.refresh();
         paymentConfigPane.refresh();
         auditAndBackupPane.refresh();
         appUpdatePane.refresh();
     }
 
     private void selectTab(int idx, Node target) {
-        Button[] btns = {interestsTabBtn, auditTabBtn, updateTabBtn};
+        Button[] btns = {arcaTabBtn, interestsTabBtn, auditTabBtn, updateTabBtn};
         for (int i = 0; i < btns.length; i++) {
             btns[i].getStyleClass().remove("subtab-button-active");
             if (i == idx) {

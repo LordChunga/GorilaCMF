@@ -14,6 +14,8 @@ public class Product {
     private BigDecimal minStock = BigDecimal.ZERO;
     private int categoryId;
     private String categoryName = "";
+    private Integer brandId;
+    private String brandName = "";
     private String unitType = "Unidad";
 
     public int getId() {
@@ -94,6 +96,22 @@ public class Product {
 
     public void setCategoryName(String categoryName) {
         this.categoryName = categoryName != null ? categoryName : "";
+    }
+
+    public Integer getBrandId() {
+        return brandId;
+    }
+
+    public void setBrandId(Integer brandId) {
+        this.brandId = (brandId != null && brandId > 0) ? brandId : null;
+    }
+
+    public String getBrandName() {
+        return brandName;
+    }
+
+    public void setBrandName(String brandName) {
+        this.brandName = brandName != null ? brandName : "";
     }
 
     public String getUnitType() {

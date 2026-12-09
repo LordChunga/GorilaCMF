@@ -346,12 +346,16 @@ public class MetricasView extends VBox {
         totalCol.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue().getTotal()));
         totalCol.setCellFactory(col -> new CurrencyTableCell<>(true));
 
+        TableColumn<Venta, String> fiscalCol = new TableColumn<>("ARCA / Fiscal");
+        fiscalCol.setPrefWidth(135);
+        fiscalCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getFiscalDisplayLabel()));
+
         TableColumn<Venta, Void> detailCol = new TableColumn<>("Ticket");
         detailCol.setPrefWidth(68);
         detailCol.setCellFactory(col -> new SaleDetailButtonCell(this::showSaleDetails));
 
         TableColumn<Venta, String> estadoCol = new TableColumn<>("Estado");
-        estadoCol.setPrefWidth(115);
+        estadoCol.setPrefWidth(110);
         estadoCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getEstado()));
         estadoCol.setCellFactory(col -> new SaleStatusBadgeCell());
 
@@ -359,11 +363,12 @@ public class MetricasView extends VBox {
         actionsCol.setPrefWidth(48);
         actionsCol.setCellFactory(col -> new SaleActionsMenuCell(
                 this::acceptTransfer,
+                this::retryArcaInvoice,
                 this::cancelSale,
                 this::deleteSale
         ));
 
-        table.getColumns().addAll(List.of(idCol, fechaCol, clientCol, metodoCol, totalCol, detailCol, estadoCol, actionsCol));
+        table.getColumns().addAll(List.of(idCol, fechaCol, clientCol, metodoCol, totalCol, fiscalCol, detailCol, estadoCol, actionsCol));
         return table;
     }
 
@@ -470,16 +475,45 @@ public class MetricasView extends VBox {
         }
     }
 
+    private void retryArcaInvoice(Venta venta) {
+        sectionStatusLabel.setText("Reintentando facturación ARCA para " + venta.getInvoiceNumber() + "...");
+        controller.setStatus("Conectando con ARCA para " + venta.getInvoiceNumber() + "...");
+        AsyncRunner.run(
+                () -> controller.getServices().getArcaBillingService().retrySingleSale(venta),
+                outcome -> {
+                    controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
+                    if (outcome.isAutorizada()) {
+                        controller.setStatus("Factura autorizada: CAE " + outcome.cae());
+                    } else {
+                        controller.setStatus("ARCA: " + outcome.mensaje());
+                    }
+                    refresh();
+                },
+                ex -> {
+                    sectionStatusLabel.setText("Error ARCA: " + ex.getMessage());
+                    controller.setStatus("Error ARCA: " + ex.getMessage());
+                }
+        );
+    }
+
     private void cancelSale(Venta venta) {
-        try {
-            controller.getServices().getVentaService().cancelarVenta(venta);
-            controller.setStatus("Venta " + venta.getInvoiceNumber() + " cancelada.");
-            controller.refreshCajaTotal();
-            controller.notifyDataChanged();
-            refresh();
-        } catch (Exception ex) {
-            controller.setStatus(ex.getMessage());
+        if (venta.hasCae()) {
+            sectionStatusLabel.setText("Emitiendo Nota de Crédito en ARCA para anular " + venta.getComprobanteNumeroFormatted() + "...");
+            controller.setStatus("Emitiendo Nota de Crédito en ARCA...");
         }
+        AsyncRunner.run(
+                () -> controller.getServices().getVentaService().cancelarVenta(venta),
+                message -> {
+                    controller.setStatus(message);
+                    controller.refreshCajaTotal();
+                    controller.notifyDataChanged();
+                    refresh();
+                },
+                ex -> {
+                    sectionStatusLabel.setText("Error al anular: " + ex.getMessage());
+                    controller.setStatus("Error al anular: " + ex.getMessage());
+                }
+        );
     }
 
     private void deleteSale(Venta venta) {

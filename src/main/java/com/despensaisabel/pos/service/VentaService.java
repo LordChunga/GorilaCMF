@@ -1,24 +1,29 @@
 package com.despensaisabel.pos.service;
 
 import com.despensaisabel.pos.dao.VentaDao;
+import com.despensaisabel.pos.model.ArcaInvoiceResult;
 import com.despensaisabel.pos.model.PaymentEntry;
 import com.despensaisabel.pos.model.SaleConfirmationRequest;
 import com.despensaisabel.pos.model.SaleConfirmationResult;
 import com.despensaisabel.pos.model.SalesFilter;
 import com.despensaisabel.pos.model.Venta;
 import com.despensaisabel.pos.model.VentaDetalle;
+import com.despensaisabel.pos.service.arca.ArcaBillingService;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 public class VentaService {
 
     private final VentaDao ventaDao;
     private final AuditService auditService;
+    private final ArcaBillingService arcaBillingService;
 
-    public VentaService(VentaDao ventaDao, AuditService auditService) {
+    public VentaService(VentaDao ventaDao, AuditService auditService, ArcaBillingService arcaBillingService) {
         this.ventaDao = ventaDao;
         this.auditService = auditService;
+        this.arcaBillingService = arcaBillingService;
     }
 
     public SaleConfirmationResult confirmSale(SaleConfirmationRequest request) {
@@ -46,6 +51,10 @@ public class VentaService {
         return ventaDao.confirmSale(request);
     }
 
+    public Optional<Venta> getVentaById(String ventaId) {
+        return ventaDao.findById(ventaId);
+    }
+
     public List<Venta> getVentas(SalesFilter filter) {
         return ventaDao.findVentas(filter);
     }
@@ -58,16 +67,29 @@ public class VentaService {
         return ventaDao.findPagosByVentaId(ventaId);
     }
 
-    public void cancelarVenta(Venta venta) {
+    public String cancelarVenta(Venta venta) {
         if (venta == null) {
             throw new ServiceException("Seleccioná una venta válida.");
         }
         if ("Cancelada".equals(venta.getEstado())) {
             throw new ServiceException("Esta venta ya está cancelada.");
         }
+
+        String ncSummary = "";
+        if (venta.hasCae() && !venta.isAnuladaConNc()) {
+            ArcaInvoiceResult nc = arcaBillingService.emitNotaCreditoForVenta(venta);
+            ncSummary = " | Nota de Crédito " + String.format("%04d-%08d", nc.ptoVta(), nc.cbteNro())
+                    + " (CAE: " + nc.cae() + ")";
+        }
+
         ventaDao.cancelarVenta(venta.getId());
         auditService.record("VENTA_CANCELADA", "Ventas",
-                "Factura " + venta.getInvoiceNumber() + " | Total: $" + venta.getTotal() + " | Cliente: " + venta.getCliente());
+                "Factura " + venta.getInvoiceNumber() + " | Total: $" + venta.getTotal()
+                        + " | Cliente: " + venta.getCliente() + ncSummary);
+
+        return ncSummary.isBlank()
+                ? "Venta " + venta.getInvoiceNumber() + " cancelada."
+                : "Venta anulada con Nota de Crédito ARCA" + ncSummary;
     }
 
     public void aceptarTransferencia(Venta venta) {
@@ -87,6 +109,9 @@ public class VentaService {
         }
         if (!"Cancelada".equals(venta.getEstado())) {
             throw new ServiceException("Solo se pueden eliminar ventas que ya estén canceladas.");
+        }
+        if (venta.hasCae()) {
+            throw new ServiceException("Las facturas aprobadas por ARCA no se pueden borrar físicamente (ya quedó anulada con Nota de Crédito).");
         }
         ventaDao.eliminarVenta(venta.getId());
         auditService.record("VENTA_ELIMINADA", "Ventas", "Factura " + venta.getInvoiceNumber() + " eliminada físicamente.");

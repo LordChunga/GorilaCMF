@@ -1,9 +1,12 @@
 package com.despensaisabel.pos.ui.view;
 
+import com.despensaisabel.pos.model.Brand;
+import com.despensaisabel.pos.model.Category;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.dialog.BulkPriceAdjustDialog;
+import com.despensaisabel.pos.ui.dialog.CatalogTaxonomyDialog;
 import com.despensaisabel.pos.ui.dialog.ProductFormDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import javafx.beans.property.SimpleObjectProperty;
@@ -13,6 +16,7 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -33,18 +37,21 @@ public class ProductsView extends VBox {
     private final AppStateController controller;
     private final ObservableList<Product> products = FXCollections.observableArrayList();
     private final TextField searchField = new TextField();
+    private final ComboBox<Category> categoryFilterCombo = new ComboBox<>();
+    private final ComboBox<Brand> brandFilterCombo = new ComboBox<>();
     private final TableView<Product> table = new TableView<>(products);
     private final Button alertsBtn = new Button("\u26A0 Stock bajo (0)");
     private boolean showOnlyAlerts;
+    private boolean updatingFilters;
 
     public ProductsView(AppStateController controller) {
         this.controller = controller;
-        setSpacing(18);
+        setSpacing(14);
 
         // Header
         Label title = new Label("Productos");
         title.getStyleClass().add("page-title");
-        Label sub = new Label("Alta, edición, alertas de stock mínimo y ajustes masivos.");
+        Label sub = new Label("Alta, edición, categorías, marcas, alertas de stock mínimo y ajustes masivos.");
         sub.getStyleClass().add("muted-text");
         VBox titleBox = new VBox(4, title, sub);
 
@@ -66,6 +73,10 @@ public class ProductsView extends VBox {
             openProductModal(selected);
         });
 
+        Button taxonomyBtn = new Button("Categorías y Marcas");
+        taxonomyBtn.getStyleClass().add("rounded-button");
+        taxonomyBtn.setOnAction(e -> openTaxonomyModal());
+
         Button bulkBtn = new Button("% Ajuste Masivo");
         bulkBtn.getStyleClass().add("rounded-button");
         bulkBtn.setOnAction(e -> openBulkAdjustModal());
@@ -78,19 +89,35 @@ public class ProductsView extends VBox {
         exportBtn.getStyleClass().add("rounded-button");
         exportBtn.setOnAction(e -> exportCsv());
 
-        HBox header = new HBox(8, titleBox, spacer, newBtn, editBtn, bulkBtn, importBtn, exportBtn);
+        HBox header = new HBox(8, titleBox, spacer, newBtn, editBtn, taxonomyBtn, bulkBtn, importBtn, exportBtn);
         header.setAlignment(Pos.TOP_LEFT);
 
         // Main panel
-        VBox panel = new VBox(14);
+        VBox panel = new VBox(12);
         panel.getStyleClass().add("panel");
         panel.setPadding(new Insets(16));
         VBox.setVgrow(panel, Priority.ALWAYS);
 
-        Label searchLabel = new Label("Buscar por id, nombre, categoría o código");
+        Label searchLabel = new Label("Buscar por id, nombre, categoría, marca o código");
         searchLabel.getStyleClass().add("muted-text");
-        VBox searchCol = new VBox(6, searchLabel, searchField);
+        VBox searchCol = new VBox(5, searchLabel, searchField);
         HBox.setHgrow(searchCol, Priority.ALWAYS);
+
+        categoryFilterCombo.setPrefWidth(150);
+        categoryFilterCombo.valueProperty().addListener((o, a, b) -> {
+            if (!updatingFilters) {
+                refreshProductsOnly();
+            }
+        });
+        VBox catFilterCol = new VBox(5, mutedLabel("Categoría"), categoryFilterCombo);
+
+        brandFilterCombo.setPrefWidth(150);
+        brandFilterCombo.valueProperty().addListener((o, a, b) -> {
+            if (!updatingFilters) {
+                refreshProductsOnly();
+            }
+        });
+        VBox brandFilterCol = new VBox(5, mutedLabel("Marca"), brandFilterCombo);
 
         alertsBtn.getStyleClass().add("warning-button");
         alertsBtn.setOnAction(e -> {
@@ -99,18 +126,18 @@ public class ProductsView extends VBox {
             if (showOnlyAlerts) {
                 alertsBtn.getStyleClass().add("warning-button-active");
             }
-            refresh();
+            refreshProductsOnly();
         });
 
         Button searchBtn = new Button("Buscar");
         searchBtn.getStyleClass().add("primary-button");
-        searchBtn.setOnAction(e -> refresh());
+        searchBtn.setOnAction(e -> refreshProductsOnly());
 
-        HBox searchRow = new HBox(10, searchCol, alertsBtn, searchBtn);
+        HBox searchRow = new HBox(8, searchCol, catFilterCol, brandFilterCol, alertsBtn, searchBtn);
         searchRow.setAlignment(Pos.BOTTOM_LEFT);
 
-        searchField.textProperty().addListener((o, a, b) -> refresh());
-        searchField.setOnAction(e -> refresh());
+        searchField.textProperty().addListener((o, a, b) -> refreshProductsOnly());
+        searchField.setOnAction(e -> refreshProductsOnly());
 
         // Table
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -118,60 +145,109 @@ public class ProductsView extends VBox {
         VBox.setVgrow(table, Priority.ALWAYS);
 
         TableColumn<Product, String> codeCol = new TableColumn<>("Código");
-        codeCol.setPrefWidth(95);
+        codeCol.setPrefWidth(82);
         codeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getInternalCode()));
 
         TableColumn<Product, String> barcodeCol = new TableColumn<>("Barras");
-        barcodeCol.setPrefWidth(120);
+        barcodeCol.setPrefWidth(112);
         barcodeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getBarcode()));
 
         TableColumn<Product, String> nameCol = new TableColumn<>("Nombre");
         nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getName()));
 
         TableColumn<Product, String> catCol = new TableColumn<>("Categoría");
-        catCol.setPrefWidth(115);
+        catCol.setPrefWidth(105);
         catCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getCategoryName()));
 
+        TableColumn<Product, String> brandCol = new TableColumn<>("Marca");
+        brandCol.setPrefWidth(105);
+        brandCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getBrandName()));
+
         TableColumn<Product, String> unitCol = new TableColumn<>("Unidad");
-        unitCol.setPrefWidth(80);
+        unitCol.setPrefWidth(72);
         unitCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getUnitType()));
 
         TableColumn<Product, String> stockCol = new TableColumn<>("Stock");
-        stockCol.setPrefWidth(75);
+        stockCol.setPrefWidth(68);
         stockCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getStockDisplay()));
 
         TableColumn<Product, String> minStockCol = new TableColumn<>("Mín.");
-        minStockCol.setPrefWidth(65);
+        minStockCol.setPrefWidth(58);
         minStockCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getMinStockDisplay()));
 
         TableColumn<Product, BigDecimal> costCol = new TableColumn<>("Costo");
-        costCol.setPrefWidth(100);
+        costCol.setPrefWidth(92);
         costCol.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue().getCostPrice()));
         costCol.setCellFactory(col -> new CurrencyTableCell<>());
 
         TableColumn<Product, BigDecimal> saleCol = new TableColumn<>("Precio Venta");
-        saleCol.setPrefWidth(110);
+        saleCol.setPrefWidth(102);
         saleCol.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue().getSalePrice()));
         saleCol.setCellFactory(col -> new CurrencyTableCell<>(true));
 
         table.getColumns().addAll(List.of(
-                codeCol, barcodeCol, nameCol, catCol, unitCol, stockCol, minStockCol, costCol, saleCol));
+                codeCol, barcodeCol, nameCol, catCol, brandCol, unitCol, stockCol, minStockCol, costCol, saleCol));
 
         panel.getChildren().addAll(searchRow, table);
         getChildren().addAll(header, panel);
     }
 
     public void refresh() {
+        reloadFilterOptions();
+        refreshProductsOnly();
+    }
+
+    private void reloadFilterOptions() {
+        try {
+            Category prevCat = categoryFilterCombo.getValue();
+            Brand prevBrand = brandFilterCombo.getValue();
+
+            List<Category> cats = new ArrayList<>();
+            cats.add(new Category(0, "Todas"));
+            cats.addAll(controller.getServices().getCategoryService().getAllCategories());
+
+            List<Brand> brs = new ArrayList<>();
+            brs.add(new Brand(0, "Todas"));
+            brs.addAll(controller.getServices().getBrandService().getAllBrands());
+
+            updatingFilters = true;
+            try {
+                categoryFilterCombo.setItems(FXCollections.observableArrayList(cats));
+                categoryFilterCombo.setValue(prevCat != null
+                        ? cats.stream().filter(c -> c.getId() == prevCat.getId()).findFirst().orElse(cats.get(0))
+                        : cats.get(0));
+
+                brandFilterCombo.setItems(FXCollections.observableArrayList(brs));
+                brandFilterCombo.setValue(prevBrand != null
+                        ? brs.stream().filter(b -> b.getId() == prevBrand.getId()).findFirst().orElse(brs.get(0))
+                        : brs.get(0));
+            } finally {
+                updatingFilters = false;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void refreshProductsOnly() {
         String query = searchField.getText();
+        Category selCat = categoryFilterCombo.getValue();
+        Brand selBrand = brandFilterCombo.getValue();
+        int catFilterId = selCat != null ? selCat.getId() : 0;
+        int brandFilterId = selBrand != null ? selBrand.getId() : 0;
+
         AsyncRunner.run(
                 () -> controller.getServices().getProductService().searchProducts(query),
                 rows -> {
-                    long alertCount = rows.stream().filter(Product::hasAlert).count();
+                    List<Product> filtered = rows.stream()
+                            .filter(p -> catFilterId <= 0 || p.getCategoryId() == catFilterId)
+                            .filter(p -> brandFilterId <= 0 || (p.getBrandId() != null && p.getBrandId() == brandFilterId))
+                            .toList();
+                    long alertCount = filtered.stream().filter(Product::hasAlert).count();
                     alertsBtn.setText("\u26A0 Stock bajo (" + alertCount + ")");
                     if (showOnlyAlerts) {
-                        products.setAll(rows.stream().filter(Product::hasAlert).toList());
+                        products.setAll(filtered.stream().filter(Product::hasAlert).toList());
                     } else {
-                        products.setAll(rows);
+                        products.setAll(filtered);
                     }
                 },
                 ex -> controller.setStatus("Error al cargar productos: " + ex.getMessage())
@@ -180,6 +256,14 @@ public class ProductsView extends VBox {
 
     private void openProductModal(Product product) {
         ProductFormDialog dialog = new ProductFormDialog(controller, product, () -> {
+            refresh();
+            controller.notifyDataChanged();
+        });
+        controller.showModal(dialog, true);
+    }
+
+    private void openTaxonomyModal() {
+        CatalogTaxonomyDialog dialog = new CatalogTaxonomyDialog(controller, () -> {
             refresh();
             controller.notifyDataChanged();
         });
@@ -234,5 +318,11 @@ public class ProductsView extends VBox {
                 () -> controller.setStatus("Catálogo exportado a: " + file.getName()),
                 ex -> controller.setStatus("Error al exportar: " + ex.getMessage())
         );
+    }
+
+    private Label mutedLabel(String text) {
+        Label l = new Label(text);
+        l.getStyleClass().add("muted-text");
+        return l;
     }
 }

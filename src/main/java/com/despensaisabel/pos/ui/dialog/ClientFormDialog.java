@@ -1,9 +1,13 @@
 package com.despensaisabel.pos.ui.dialog;
 
+import com.despensaisabel.pos.model.ArcaCondicionIvaReceptor;
 import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.ui.AppStateController;
+import com.despensaisabel.pos.ui.util.AsyncRunner;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -14,23 +18,75 @@ public class ClientFormDialog extends VBox {
 
     public ClientFormDialog(AppStateController controller, Client clientToEdit, Runnable onChanged) {
         getStyleClass().add("modal-card");
-        setPrefWidth(420);
-        setMaxWidth(420);
+        setPrefWidth(460);
+        setMaxWidth(460);
         setMaxHeight(USE_PREF_SIZE);
         setSpacing(10);
         setPadding(new Insets(24));
 
         Label title = new Label("Datos del Cliente");
         title.getStyleClass().add("modal-title");
-        VBox.setMargin(title, new Insets(0, 0, 10, 0));
+        VBox.setMargin(title, new Insets(0, 0, 8, 0));
 
-        Label nameLabel = new Label("Nombre");
+        Label cuitLabel = new Label("CUIT (opcional — para Factura A / ARCA)");
+        cuitLabel.getStyleClass().add("muted-text");
+        TextField cuitField = new TextField(clientToEdit != null ? clientToEdit.getCuit() : "");
+        cuitField.setPromptText("Ej: 30-71234567-9");
+        HBox.setHgrow(cuitField, Priority.ALWAYS);
+
+        Button padronBtn = new Button("Buscar ARCA");
+        padronBtn.getStyleClass().add("pos-secondary-button");
+
+        HBox cuitRow = new HBox(8, cuitField, padronBtn);
+
+        Label nameLabel = new Label("Nombre / Razón Social");
         nameLabel.getStyleClass().add("muted-text");
         TextField nameField = new TextField(clientToEdit != null ? clientToEdit.getNombre() : "");
 
         Label phoneLabel = new Label("Teléfono / Contacto");
         phoneLabel.getStyleClass().add("muted-text");
         TextField phoneField = new TextField(clientToEdit != null ? clientToEdit.getTelefono() : "");
+
+        Label condLabel = new Label("Condición frente al IVA");
+        condLabel.getStyleClass().add("muted-text");
+        ComboBox<ArcaCondicionIvaReceptor> condCombo = new ComboBox<>(
+                FXCollections.observableArrayList(ArcaCondicionIvaReceptor.values()));
+        condCombo.setMaxWidth(Double.MAX_VALUE);
+        condCombo.setValue(clientToEdit != null
+                ? ArcaCondicionIvaReceptor.fromId(clientToEdit.getCondicionIvaId())
+                : ArcaCondicionIvaReceptor.CONSUMIDOR_FINAL);
+
+        Label domLabel = new Label("Domicilio Fiscal (opcional)");
+        domLabel.getStyleClass().add("muted-text");
+        TextField domField = new TextField(clientToEdit != null ? clientToEdit.getDomicilioFiscal() : "");
+
+        Label lookupFeedback = new Label("");
+        lookupFeedback.setStyle("-fx-font-size: 11.5px;");
+        lookupFeedback.setWrapText(true);
+
+        padronBtn.setOnAction(e -> {
+            String rawCuit = cuitField.getText();
+            lookupFeedback.setText("Consultando Padrón ARCA...");
+            lookupFeedback.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #B6B6C3;");
+            padronBtn.setDisable(true);
+            AsyncRunner.run(
+                    () -> controller.getServices().getArcaBillingService().lookupPadronOnly(rawCuit),
+                    res -> {
+                        padronBtn.setDisable(false);
+                        cuitField.setText(res.cuit());
+                        nameField.setText(res.razonSocial());
+                        domField.setText(res.domicilioFiscal());
+                        condCombo.setValue(ArcaCondicionIvaReceptor.fromId(res.condicionIvaId()));
+                        lookupFeedback.setText("Datos completados desde ARCA (" + res.condicionIvaLabel() + ").");
+                        lookupFeedback.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #4ADE80;");
+                    },
+                    ex -> {
+                        padronBtn.setDisable(false);
+                        lookupFeedback.setText(ex.getMessage());
+                        lookupFeedback.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #F87171;");
+                    }
+            );
+        });
 
         Button cancelBtn = new Button("Cancelar");
         cancelBtn.getStyleClass().add("rounded-button");
@@ -69,6 +125,10 @@ public class ClientFormDialog extends VBox {
             target.setId(clientToEdit != null ? clientToEdit.getId() : 0);
             target.setNombre(nameField.getText().trim());
             target.setTelefono(phoneField.getText().trim());
+            target.setCuit(cuitField.getText().trim());
+            ArcaCondicionIvaReceptor chosenIva = condCombo.getValue();
+            target.setCondicionIvaId(chosenIva != null ? chosenIva.getArcaId() : 5);
+            target.setDomicilioFiscal(domField.getText().trim());
             try {
                 controller.getServices().getClientService().saveClient(target);
                 controller.setStatus(target.getId() == 0 ? "Cliente creado." : "Cliente actualizado.");
@@ -83,8 +143,17 @@ public class ClientFormDialog extends VBox {
         HBox.setHgrow(cancelBtn, Priority.ALWAYS);
         HBox.setHgrow(deleteBtn, Priority.ALWAYS);
         HBox.setHgrow(saveBtn, Priority.ALWAYS);
-        VBox.setMargin(buttons, new Insets(14, 0, 0, 0));
+        VBox.setMargin(buttons, new Insets(10, 0, 0, 0));
 
-        getChildren().addAll(title, nameLabel, nameField, phoneLabel, phoneField, buttons);
+        getChildren().addAll(
+                title,
+                cuitLabel, cuitRow,
+                nameLabel, nameField,
+                phoneLabel, phoneField,
+                condLabel, condCombo,
+                domLabel, domField,
+                lookupFeedback,
+                buttons
+        );
     }
 }

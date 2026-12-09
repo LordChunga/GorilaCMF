@@ -66,7 +66,7 @@ public class ClientsView extends VBox {
         VBox searchCard = new VBox(8);
         searchCard.getStyleClass().add("panel");
         searchCard.setPadding(new Insets(16));
-        Label searchLbl = new Label("Buscar cliente por nombre o contacto");
+        Label searchLbl = new Label("Buscar cliente por nombre, CUIT o contacto");
         searchLbl.getStyleClass().add("muted-text");
         searchField.setStyle("-fx-font-size: 15px;");
         searchField.textProperty().addListener((o, a, b) -> refresh());
@@ -87,22 +87,26 @@ public class ClientsView extends VBox {
         TableColumn<Client, String> nameCol = new TableColumn<>("Cliente");
         nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getNombre()));
 
+        TableColumn<Client, String> cuitCol = new TableColumn<>("CUIT");
+        cuitCol.setPrefWidth(120);
+        cuitCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getCuit()));
+
+        TableColumn<Client, String> ivaCol = new TableColumn<>("Cond. IVA");
+        ivaCol.setPrefWidth(145);
+        ivaCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getCondicionIvaLabel()));
+
         TableColumn<Client, String> phoneCol = new TableColumn<>("Contacto");
-        phoneCol.setPrefWidth(135);
+        phoneCol.setPrefWidth(125);
         phoneCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getTelefono()));
 
         TableColumn<Client, Number> purchasesCol = new TableColumn<>("Compras");
-        purchasesCol.setPrefWidth(90);
+        purchasesCol.setPrefWidth(80);
         purchasesCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().getTotalCompras()));
 
         TableColumn<Client, BigDecimal> debtCol = new TableColumn<>("Deuda Total");
-        debtCol.setPrefWidth(120);
+        debtCol.setPrefWidth(115);
         debtCol.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue().getDeudaTotal()));
         debtCol.setCellFactory(col -> new CurrencyTableCell<>());
-
-        TableColumn<Client, String> regCol = new TableColumn<>("Registro");
-        regCol.setPrefWidth(155);
-        regCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getFechaRegistroFormatted()));
 
         TableColumn<Client, Void> actionsCol = new TableColumn<>("Acciones");
         actionsCol.setPrefWidth(190);
@@ -112,7 +116,7 @@ public class ClientsView extends VBox {
                 this::deleteClient
         ));
 
-        table.getColumns().addAll(List.of(nameCol, phoneCol, purchasesCol, debtCol, regCol, actionsCol));
+        table.getColumns().addAll(List.of(nameCol, cuitCol, ivaCol, phoneCol, purchasesCol, debtCol, actionsCol));
         tableCard.getChildren().add(table);
 
         // Footer

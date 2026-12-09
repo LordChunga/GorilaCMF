@@ -1,5 +1,7 @@
 package com.despensaisabel.pos.service;
 
+import com.despensaisabel.pos.model.ArcaCondicionIvaReceptor;
+import com.despensaisabel.pos.model.ArcaConfig;
 import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.model.PaymentEntry;
 import com.despensaisabel.pos.model.Venta;
@@ -25,14 +27,55 @@ public class TicketService {
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public String formatSaleTicket(Venta venta, List<VentaDetalle> detalles, List<PaymentEntry> pagos) {
+        return formatSaleTicket(venta, detalles, pagos, null);
+    }
+
+    public String formatSaleTicket(Venta venta, List<VentaDetalle> detalles, List<PaymentEntry> pagos, ArcaConfig arcaConfig) {
         StringBuilder sb = new StringBuilder();
+        String businessName = (arcaConfig != null && !arcaConfig.getRazonSocial().isBlank())
+                ? arcaConfig.getRazonSocial()
+                : "GORILLA CMF";
+
         sb.append("========================================\n");
-        sb.append("              GORILLA CMF               \n");
-        sb.append("       Comprobante No Fiscal / POS      \n");
-        sb.append("========================================\n");
-        sb.append("Nro:     ").append(venta.getInvoiceNumber()).append("\n");
+        sb.append(center(businessName.toUpperCase())).append("\n");
+
+        if (venta.hasCae()) {
+            sb.append(center(venta.getComprobanteTipoLabel().toUpperCase()
+                    + " (Cod. " + String.format("%02d", venta.getCbteTipo()) + ")")).append("\n");
+            if (arcaConfig != null) {
+                if (!arcaConfig.getCuitEmisor().isBlank()) {
+                    sb.append(center("CUIT: " + arcaConfig.getCuitEmisor())).append("\n");
+                }
+                sb.append(center(arcaConfig.getCondicionIvaEmisor().getCode().equals("RESPONSABLE_INSCRIPTO")
+                        ? "IVA Responsable Inscripto"
+                        : "Responsable Monotributo")).append("\n");
+                if (!arcaConfig.getDomicilioComercial().isBlank()) {
+                    sb.append(center(arcaConfig.getDomicilioComercial())).append("\n");
+                }
+            }
+            sb.append("========================================\n");
+            sb.append("Comp.:   ").append(venta.getComprobanteNumeroFormatted()).append("\n");
+        } else if (venta.isPendingCae()) {
+            sb.append(center("COMPROBANTE PROVISORIO")).append("\n");
+            sb.append(center("PENDIENTE DE VALIDACION ARCA")).append("\n");
+            sb.append("========================================\n");
+            sb.append("Ref.:    ").append(venta.getInvoiceNumber()).append("\n");
+        } else {
+            sb.append(center("Comprobante No Fiscal / POS")).append("\n");
+            sb.append("========================================\n");
+            sb.append("Nro:     ").append(venta.getInvoiceNumber()).append("\n");
+        }
+
         sb.append("Fecha:   ").append(venta.getFecha() != null ? venta.getFecha().format(DT_FMT) : LocalDateTime.now().format(DT_FMT)).append("\n");
         sb.append("Cliente: ").append(venta.getCliente()).append("\n");
+        if (venta.hasCae() || venta.isPendingCae()) {
+            sb.append("IVA Rec: ").append(ArcaCondicionIvaReceptor.fromId(venta.getCondicionIvaReceptorId()).getDisplayName()).append("\n");
+            if (venta.getDocTipoReceptor() == 80 && !"0".equals(venta.getDocNroReceptor())) {
+                sb.append("CUIT:    ").append(venta.getDocNroReceptor()).append("\n");
+            } else if (venta.getDocTipoReceptor() == 96 && !"0".equals(venta.getDocNroReceptor())) {
+                sb.append("DNI:     ").append(venta.getDocNroReceptor()).append("\n");
+            }
+        }
         sb.append("Estado:  ").append(venta.getEstado()).append("\n");
         sb.append("----------------------------------------\n");
         sb.append(String.format("%-20s %6s %12s\n", "Producto", "Cant", "Subtotal"));
@@ -71,8 +114,24 @@ public class TicketService {
         } else {
             sb.append("Método de Pago: ").append(venta.getMetodoPago()).append("\n");
         }
+
+        if (venta.hasCae()) {
+            sb.append("----------------------------------------\n");
+            sb.append("CAE Nro: ").append(venta.getCae()).append("\n");
+            sb.append("Vto CAE: ").append(formatArcaVto(venta.getCaeVto())).append("\n");
+            if (venta.isAnuladaConNc()) {
+                sb.append("ANULADA POR NOTA DE CREDITO\n");
+                sb.append("NC Nro:  ").append(String.format("%04d-%08d", venta.getPtoVta(), venta.getNcNro())).append("\n");
+                sb.append("NC CAE:  ").append(venta.getNcCae()).append("\n");
+            }
+        } else if (venta.isPendingCae()) {
+            sb.append("----------------------------------------\n");
+            sb.append("* Ticket provisorio por contingencia *\n");
+            sb.append("* Se validara en ARCA al volver red  *\n");
+        }
+
         sb.append("========================================\n");
-        sb.append("       ¡Gracias por su compra!          \n");
+        sb.append(center("¡Gracias por su compra!")).append("\n");
         sb.append("========================================\n");
         return sb.toString();
     }
@@ -119,6 +178,22 @@ public class TicketService {
         } catch (Exception ex) {
             throw new ServiceException("Error al abrir WhatsApp: " + ex.getMessage(), ex);
         }
+    }
+
+    private String formatArcaVto(String yyyymmdd) {
+        if (yyyymmdd != null && yyyymmdd.length() == 8) {
+            return yyyymmdd.substring(6, 8) + "/" + yyyymmdd.substring(4, 6) + "/" + yyyymmdd.substring(0, 4);
+        }
+        return yyyymmdd != null ? yyyymmdd : "";
+    }
+
+    private String center(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.length() > 40 ? text.substring(0, 40) : text;
+        int pad = Math.max(0, (40 - trimmed.length()) / 2);
+        return " ".repeat(pad) + trimmed;
     }
 
     private String formatMoney(BigDecimal val) {

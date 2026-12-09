@@ -4,6 +4,7 @@ import com.despensaisabel.pos.config.DatabaseConfig;
 import com.despensaisabel.pos.dao.BackupDao;
 import com.despensaisabel.pos.dao.DataAccessException;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -31,6 +32,31 @@ public class SqlServerBackupDao implements BackupDao {
             stmt.execute(sql);
         } catch (SQLException ex) {
             throw new DataAccessException("No se pudo crear el backup nativo (.bak): " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public void restoreNativeSqlBackup(Path sourceBackupFile) {
+        Path abs = sourceBackupFile.toAbsolutePath();
+        if (!Files.exists(abs) || !Files.isRegularFile(abs)) {
+            throw new DataAccessException("El archivo de backup (.bak) seleccionado no existe.", null);
+        }
+
+        String dbName = databaseConfig.getDatabaseName().replace("]", "]]");
+        String escapedPath = abs.toString().replace("'", "''");
+
+        databaseConfig.close();
+
+        try (Connection conn = databaseConfig.getMasterConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("ALTER DATABASE [" + dbName + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;");
+            try {
+                stmt.execute("RESTORE DATABASE [" + dbName + "] FROM DISK = N'" + escapedPath + "' WITH REPLACE;");
+            } finally {
+                stmt.execute("ALTER DATABASE [" + dbName + "] SET MULTI_USER;");
+            }
+        } catch (SQLException ex) {
+            throw new DataAccessException("No se pudo restaurar el backup de SQL Server (.bak): " + ex.getMessage(), ex);
         }
     }
 

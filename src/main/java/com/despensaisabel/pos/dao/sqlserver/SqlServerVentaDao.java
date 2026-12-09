@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public class SqlServerVentaDao implements VentaDao {
@@ -181,6 +182,99 @@ public class SqlServerVentaDao implements VentaDao {
     }
 
     @Override
+    public Optional<Venta> findById(String ventaId) {
+        String sql = """
+                SELECT
+                    v.Id, v.Fecha, v.Usuario, v.Cliente, v.MetodoPago,
+                    v.Subtotal, v.Descuento, v.Recargo, v.Total, v.MontoPagado,
+                    v.Factura, v.Estado, v.InvoiceNumber, v.ClientId,
+                    v.EstadoFiscal, v.CbteTipo, v.PtoVta, v.CbteNro, v.Cae, v.CaeVto,
+                    v.DocTipoReceptor, v.DocNroReceptor, v.CondicionIvaReceptorId,
+                    v.NcTipo, v.NcNro, v.NcCae, v.NcCaeVto, v.ArcaError,
+                    ISNULL(
+                        (SELECT STRING_AGG(CONCAT(d.ProductoNombre, N' x', CAST(d.Cantidad AS NVARCHAR(30))), N', ')
+                         FROM dbo.VentasDetalle d WHERE d.VentaId = v.Id),
+                        N''
+                    ) AS ProductosResumen
+                FROM dbo.Ventas v
+                WHERE v.Id = ?;
+                """;
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, ventaId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapVentaRow(rs));
+                }
+            }
+            return Optional.empty();
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al obtener venta por ID: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public void updateFiscalInfo(
+            String ventaId,
+            String estadoFiscal,
+            int cbteTipo,
+            int ptoVta,
+            long cbteNro,
+            String cae,
+            String caeVto,
+            int docTipoReceptor,
+            String docNroReceptor,
+            int condicionIvaReceptorId,
+            String arcaError) {
+        String sql = """
+                UPDATE dbo.Ventas
+                SET Factura = ?, EstadoFiscal = ?, CbteTipo = ?, PtoVta = ?, CbteNro = ?,
+                    Cae = ?, CaeVto = ?, DocTipoReceptor = ?, DocNroReceptor = ?,
+                    CondicionIvaReceptorId = ?, ArcaError = ?
+                WHERE Id = ?;
+                """;
+        boolean esFiscal = "AUTORIZADA".equals(estadoFiscal) || (cae != null && !cae.isBlank());
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBoolean(1, esFiscal);
+            ps.setString(2, estadoFiscal != null ? estadoFiscal : "NO_FISCAL");
+            ps.setInt(3, cbteTipo);
+            ps.setInt(4, ptoVta);
+            ps.setLong(5, cbteNro);
+            ps.setString(6, cae != null ? cae : "");
+            ps.setString(7, caeVto != null ? caeVto : "");
+            ps.setInt(8, docTipoReceptor);
+            ps.setString(9, docNroReceptor != null ? docNroReceptor : "0");
+            ps.setInt(10, condicionIvaReceptorId);
+            ps.setString(11, arcaError != null ? arcaError : "");
+            ps.setString(12, ventaId);
+            ps.executeUpdate();
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al actualizar datos fiscales ARCA: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public void updateNotaCreditoInfo(String ventaId, int ncTipo, long ncNro, String ncCae, String ncCaeVto) {
+        String sql = """
+                UPDATE dbo.Ventas
+                SET EstadoFiscal = N'ANULADA_NC', NcTipo = ?, NcNro = ?, NcCae = ?, NcCaeVto = ?, ArcaError = N''
+                WHERE Id = ?;
+                """;
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, ncTipo);
+            ps.setLong(2, ncNro);
+            ps.setString(3, ncCae != null ? ncCae : "");
+            ps.setString(4, ncCaeVto != null ? ncCaeVto : "");
+            ps.setString(5, ventaId);
+            ps.executeUpdate();
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al registrar Nota de Crédito en la venta: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
     public void cancelarVenta(String ventaId) {
         String selectVentaSql = "SELECT Estado, Total, MontoPagado, ClientId FROM dbo.Ventas WHERE Id = ?;";
         String selectDetallesSql = "SELECT ProductoId, ProductoNombre, Cantidad FROM dbo.VentasDetalle WHERE VentaId = ?;";
@@ -265,12 +359,17 @@ public class SqlServerVentaDao implements VentaDao {
 
     @Override
     public void eliminarVenta(String ventaId) {
+        String deleteColaSql = "DELETE FROM dbo.FacturaColaPendiente WHERE VentaId = ?;";
         String deletePagosSql = "DELETE FROM dbo.VentasPagos WHERE VentaId = ?;";
         String deleteDetailsSql = "DELETE FROM dbo.VentasDetalle WHERE VentaId = ?;";
         String deleteVentaSql = "DELETE FROM dbo.Ventas WHERE Id = ?;";
         try (Connection conn = databaseConfig.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                try (PreparedStatement ps = conn.prepareStatement(deleteColaSql)) {
+                    ps.setString(1, ventaId);
+                    ps.executeUpdate();
+                }
                 try (PreparedStatement ps = conn.prepareStatement(deletePagosSql)) {
                     ps.setString(1, ventaId);
                     ps.executeUpdate();
@@ -556,6 +655,20 @@ public class SqlServerVentaDao implements VentaDao {
                     v.Estado,
                     v.InvoiceNumber,
                     v.ClientId,
+                    v.EstadoFiscal,
+                    v.CbteTipo,
+                    v.PtoVta,
+                    v.CbteNro,
+                    v.Cae,
+                    v.CaeVto,
+                    v.DocTipoReceptor,
+                    v.DocNroReceptor,
+                    v.CondicionIvaReceptorId,
+                    v.NcTipo,
+                    v.NcNro,
+                    v.NcCae,
+                    v.NcCaeVto,
+                    v.ArcaError,
                     ISNULL(
                         (SELECT STRING_AGG(CONCAT(d.ProductoNombre, N' x', CAST(d.Cantidad AS NVARCHAR(30))), N', ')
                          FROM dbo.VentasDetalle d WHERE d.VentaId = v.Id),
@@ -567,7 +680,8 @@ public class SqlServerVentaDao implements VentaDao {
 
         List<Object> params = new ArrayList<>();
         if (!search.isEmpty()) {
-            sql.append(" AND (v.Id LIKE ? OR v.InvoiceNumber LIKE ? OR v.MetodoPago LIKE ? OR v.Estado LIKE ? OR v.Cliente LIKE ?)");
+            sql.append(" AND (v.Id LIKE ? OR v.InvoiceNumber LIKE ? OR v.MetodoPago LIKE ? OR v.Estado LIKE ? OR v.Cliente LIKE ? OR v.Cae LIKE ?)");
+            params.add(term);
             params.add(term);
             params.add(term);
             params.add(term);
@@ -605,33 +719,51 @@ public class SqlServerVentaDao implements VentaDao {
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    Venta v = new Venta();
-                    v.setId(rs.getString("Id"));
-                    Timestamp ts = rs.getTimestamp("Fecha");
-                    if (ts != null) {
-                        v.setFecha(ts.toLocalDateTime());
-                    }
-                    v.setUsuario(rs.getString("Usuario"));
-                    v.setCliente(rs.getString("Cliente"));
-                    v.setMetodoPago(rs.getString("MetodoPago"));
-                    v.setSubtotal(rs.getBigDecimal("Subtotal"));
-                    v.setDescuento(rs.getBigDecimal("Descuento"));
-                    v.setRecargo(rs.getBigDecimal("Recargo"));
-                    v.setTotal(rs.getBigDecimal("Total"));
-                    v.setMontoPagado(rs.getBigDecimal("MontoPagado"));
-                    v.setFactura(rs.getBoolean("Factura"));
-                    v.setEstado(rs.getString("Estado"));
-                    v.setInvoiceNumber(rs.getString("InvoiceNumber"));
-                    int cid = rs.getInt("ClientId");
-                    v.setClientId(rs.wasNull() ? null : cid);
-                    v.setProductosResumen(rs.getString("ProductosResumen"));
-                    list.add(v);
+                    list.add(mapVentaRow(rs));
                 }
             }
             return list;
         } catch (SQLException ex) {
             throw new DataAccessException("Error al obtener ventas: " + ex.getMessage(), ex);
         }
+    }
+
+    private Venta mapVentaRow(ResultSet rs) throws SQLException {
+        Venta v = new Venta();
+        v.setId(rs.getString("Id"));
+        Timestamp ts = rs.getTimestamp("Fecha");
+        if (ts != null) {
+            v.setFecha(ts.toLocalDateTime());
+        }
+        v.setUsuario(rs.getString("Usuario"));
+        v.setCliente(rs.getString("Cliente"));
+        v.setMetodoPago(rs.getString("MetodoPago"));
+        v.setSubtotal(rs.getBigDecimal("Subtotal"));
+        v.setDescuento(rs.getBigDecimal("Descuento"));
+        v.setRecargo(rs.getBigDecimal("Recargo"));
+        v.setTotal(rs.getBigDecimal("Total"));
+        v.setMontoPagado(rs.getBigDecimal("MontoPagado"));
+        v.setFactura(rs.getBoolean("Factura"));
+        v.setEstado(rs.getString("Estado"));
+        v.setInvoiceNumber(rs.getString("InvoiceNumber"));
+        int cid = rs.getInt("ClientId");
+        v.setClientId(rs.wasNull() ? null : cid);
+        v.setEstadoFiscal(rs.getString("EstadoFiscal"));
+        v.setCbteTipo(rs.getInt("CbteTipo"));
+        v.setPtoVta(rs.getInt("PtoVta"));
+        v.setCbteNro(rs.getLong("CbteNro"));
+        v.setCae(rs.getString("Cae"));
+        v.setCaeVto(rs.getString("CaeVto"));
+        v.setDocTipoReceptor(rs.getInt("DocTipoReceptor"));
+        v.setDocNroReceptor(rs.getString("DocNroReceptor"));
+        v.setCondicionIvaReceptorId(rs.getInt("CondicionIvaReceptorId"));
+        v.setNcTipo(rs.getInt("NcTipo"));
+        v.setNcNro(rs.getLong("NcNro"));
+        v.setNcCae(rs.getString("NcCae"));
+        v.setNcCaeVto(rs.getString("NcCaeVto"));
+        v.setArcaError(rs.getString("ArcaError"));
+        v.setProductosResumen(rs.getString("ProductosResumen"));
+        return v;
     }
 
     private int countSalesToday(Connection conn) throws SQLException {

@@ -5,8 +5,10 @@ import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.view.MainLayoutView;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.io.InputStream;
@@ -21,7 +23,14 @@ public class PosApplication extends Application {
         this.services = new AppServices();
         MainLayoutView root = new MainLayoutView(services);
 
-        Scene scene = new Scene(root, 1280, 820);
+        Rectangle2D visualBounds = Screen.getPrimary().getVisualBounds();
+        double availW = visualBounds.getWidth();
+        double availH = visualBounds.getHeight();
+
+        double initialWidth = Math.min(1240, Math.max(880, availW - 24));
+        double initialHeight = Math.min(760, Math.max(560, availH - 40));
+
+        Scene scene = new Scene(root, initialWidth, initialHeight);
         URL cssUrl = getClass().getResource("/styles/app.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
@@ -33,10 +42,21 @@ public class PosApplication extends Application {
         }
 
         stage.setTitle("GorillaCMF - Punto de Venta");
-        stage.setMinWidth(1120);
-        stage.setMinHeight(720);
+        stage.setMinWidth(Math.min(920, availW - 16));
+        stage.setMinHeight(Math.min(560, availH - 24));
         stage.setScene(scene);
-        stage.centerOnScreen();
+
+        // Posicionar siempre dentro del área visible (barra superior garantizada)
+        double posX = visualBounds.getMinX() + Math.max(0, (availW - initialWidth) / 2.0);
+        double posY = visualBounds.getMinY() + Math.max(0, (availH - initialHeight) / 2.0);
+        stage.setX(posX);
+        stage.setY(posY);
+
+        // En pantallas de notebook (altura útil <= 820 o ancho <= 1400) iniciar maximizada con barra superior visible
+        if (availH <= 820 || availW <= 1400) {
+            stage.setMaximized(true);
+        }
+
         stage.show();
 
         initializeDatabaseAsync(services, root);

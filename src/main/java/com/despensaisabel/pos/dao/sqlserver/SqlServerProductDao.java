@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -41,15 +42,19 @@ public class SqlServerProductDao implements ProductDao {
                     p.MinStock,
                     p.CategoryId,
                     c.Name AS CategoryName,
+                    p.BrandId,
+                    ISNULL(b.Name, N'') AS BrandName,
                     p.UnitType
                 FROM dbo.Products p
                 INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
+                LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
                 WHERE ? = N''
                    OR CAST(p.Id AS NVARCHAR(20)) LIKE ?
                    OR p.Name LIKE ?
                    OR p.Barcode LIKE ?
                    OR p.InternalCode LIKE ?
                    OR c.Name LIKE ?
+                   OR ISNULL(b.Name, N'') LIKE ?
                 ORDER BY p.Name;
                 """;
 
@@ -62,6 +67,7 @@ public class SqlServerProductDao implements ProductDao {
             ps.setString(4, term);
             ps.setString(5, term);
             ps.setString(6, term);
+            ps.setString(7, term);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     results.add(mapProduct(rs));
@@ -88,9 +94,12 @@ public class SqlServerProductDao implements ProductDao {
                     p.MinStock,
                     p.CategoryId,
                     c.Name AS CategoryName,
+                    p.BrandId,
+                    ISNULL(b.Name, N'') AS BrandName,
                     p.UnitType
                 FROM dbo.Products p
                 INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
+                LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
                 WHERE CAST(p.Id AS NVARCHAR(20)) = ?
                    OR LOWER(p.Barcode) = LOWER(?)
                    OR LOWER(p.InternalCode) = LOWER(?);
@@ -116,8 +125,8 @@ public class SqlServerProductDao implements ProductDao {
     public void save(Product product) {
         if (product.getId() == 0) {
             String insertSql = """
-                    INSERT INTO dbo.Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, UnitType)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    INSERT INTO dbo.Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """;
             try (Connection conn = databaseConfig.getConnection();
                  PreparedStatement ps = conn.prepareStatement(insertSql)) {
@@ -129,7 +138,12 @@ public class SqlServerProductDao implements ProductDao {
                 ps.setBigDecimal(6, product.getStock());
                 ps.setBigDecimal(7, product.getMinStock());
                 ps.setInt(8, product.getCategoryId());
-                ps.setString(9, product.getUnitType());
+                if (product.getBrandId() != null) {
+                    ps.setInt(9, product.getBrandId());
+                } else {
+                    ps.setNull(9, Types.INTEGER);
+                }
+                ps.setString(10, product.getUnitType());
                 ps.executeUpdate();
             } catch (SQLException ex) {
                 throw new DataAccessException("Error al crear el producto: " + ex.getMessage(), ex);
@@ -147,6 +161,7 @@ public class SqlServerProductDao implements ProductDao {
                     Stock = ?,
                     MinStock = ?,
                     CategoryId = ?,
+                    BrandId = ?,
                     UnitType = ?
                 WHERE Id = ?;
                 """;
@@ -160,8 +175,13 @@ public class SqlServerProductDao implements ProductDao {
             ps.setBigDecimal(6, product.getStock());
             ps.setBigDecimal(7, product.getMinStock());
             ps.setInt(8, product.getCategoryId());
-            ps.setString(9, product.getUnitType());
-            ps.setInt(10, product.getId());
+            if (product.getBrandId() != null) {
+                ps.setInt(9, product.getBrandId());
+            } else {
+                ps.setNull(9, Types.INTEGER);
+            }
+            ps.setString(10, product.getUnitType());
+            ps.setInt(11, product.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new DataAccessException("Error al actualizar el producto: " + ex.getMessage(), ex);
@@ -260,10 +280,44 @@ public class SqlServerProductDao implements ProductDao {
     }
 
     @Override
-    public int bulkAdjustPrices(Integer categoryId, BigDecimal percent, int roundingStep, String motivo) {
-        String selectSql = categoryId != null
-                ? "SELECT Id, Name, SalePrice FROM dbo.Products WHERE CategoryId = ?;"
-                : "SELECT Id, Name, SalePrice FROM dbo.Products;";
+    public int countForBulkAdjust(Integer categoryId, Integer brandId) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM dbo.Products WHERE 1 = 1");
+        List<Integer> params = new ArrayList<>();
+        if (categoryId != null) {
+            sql.append(" AND CategoryId = ?");
+            params.add(categoryId);
+        }
+        if (brandId != null) {
+            sql.append(" AND BrandId = ?");
+            params.add(brandId);
+        }
+        sql.append(";");
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setInt(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            return 0;
+        }
+    }
+
+    @Override
+    public int bulkAdjustPrices(Integer categoryId, Integer brandId, BigDecimal percent, int roundingStep, String motivo) {
+        StringBuilder selectSql = new StringBuilder("SELECT Id, Name, SalePrice FROM dbo.Products WHERE 1 = 1");
+        List<Integer> params = new ArrayList<>();
+        if (categoryId != null) {
+            selectSql.append(" AND CategoryId = ?");
+            params.add(categoryId);
+        }
+        if (brandId != null) {
+            selectSql.append(" AND BrandId = ?");
+            params.add(brandId);
+        }
+        selectSql.append(";");
         String updateSql = "UPDATE dbo.Products SET SalePrice = ? WHERE Id = ?;";
         String historySql = """
                 INSERT INTO dbo.PriceHistory (ProductId, ProductoNombre, OldSalePrice, NewSalePrice, ChangePercent, Motivo)
@@ -277,9 +331,9 @@ public class SqlServerProductDao implements ProductDao {
             conn.setAutoCommit(false);
             try {
                 List<Product> targets = new ArrayList<>();
-                try (PreparedStatement ps = conn.prepareStatement(selectSql)) {
-                    if (categoryId != null) {
-                        ps.setInt(1, categoryId);
+                try (PreparedStatement ps = conn.prepareStatement(selectSql.toString())) {
+                    for (int i = 0; i < params.size(); i++) {
+                        ps.setInt(i + 1, params.get(i));
                     }
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
@@ -394,6 +448,9 @@ public class SqlServerProductDao implements ProductDao {
         p.setMinStock(rs.getBigDecimal("MinStock"));
         p.setCategoryId(rs.getInt("CategoryId"));
         p.setCategoryName(rs.getString("CategoryName"));
+        int bid = rs.getInt("BrandId");
+        p.setBrandId(rs.wasNull() ? null : bid);
+        p.setBrandName(rs.getString("BrandName"));
         p.setUnitType(rs.getString("UnitType"));
         return p;
     }

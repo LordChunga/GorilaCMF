@@ -27,12 +27,14 @@ public class SidebarView extends VBox {
     private final Label cajaTotalLabel = new Label(CurrencyFormatter.format(BigDecimal.ZERO));
     private final Label statusLabel = new Label("Listo.");
     private final Button updateBannerBtn = new Button();
+    private final Button arcaPendingBannerBtn = new Button();
 
     public SidebarView(
             IntConsumer onSelectTab,
             Runnable onEditCaja,
             Runnable onOpenCajaManagement,
-            Runnable onOpenUpdateUrl) {
+            Runnable onOpenUpdateUrl,
+            Runnable onOpenArcaConfig) {
         getStyleClass().add("sidebar");
         setPrefWidth(250);
         setMinWidth(250);
@@ -87,6 +89,15 @@ public class SidebarView extends VBox {
         updateBannerBtn.setManaged(false);
         updateBannerBtn.setOnAction(e -> onOpenUpdateUrl.run());
         VBox.setMargin(updateBannerBtn, new Insets(10, 0, 0, 0));
+
+        // Optional ARCA offline pending badge
+        arcaPendingBannerBtn.getStyleClass().add("warning-button");
+        arcaPendingBannerBtn.setStyle("-fx-font-size: 11px; -fx-padding: 6 10 6 10; -fx-min-height: 30;");
+        arcaPendingBannerBtn.setMaxWidth(Double.MAX_VALUE);
+        arcaPendingBannerBtn.setVisible(false);
+        arcaPendingBannerBtn.setManaged(false);
+        arcaPendingBannerBtn.setOnAction(e -> onOpenArcaConfig.run());
+        VBox.setMargin(arcaPendingBannerBtn, new Insets(8, 0, 0, 0));
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -149,7 +160,7 @@ public class SidebarView extends VBox {
         HBox footerRow = new HBox(10, userAvatar, userInfo);
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
-        getChildren().addAll(brandRow, sectionLabel, navList, updateBannerBtn, spacer, cajaCard, footerRow);
+        getChildren().addAll(brandRow, sectionLabel, navList, arcaPendingBannerBtn, updateBannerBtn, spacer, cajaCard, footerRow);
     }
 
     public void setActiveTab(int index) {
@@ -176,6 +187,17 @@ public class SidebarView extends VBox {
         updateBannerBtn.setText("\u2B06 Actualizar a v" + latestVersion);
         updateBannerBtn.setVisible(true);
         updateBannerBtn.setManaged(true);
+    }
+
+    public void setArcaPendingCount(int count) {
+        if (count > 0) {
+            arcaPendingBannerBtn.setText("ARCA: " + count + " pendiente(s) de CAE");
+            arcaPendingBannerBtn.setVisible(true);
+            arcaPendingBannerBtn.setManaged(true);
+        } else {
+            arcaPendingBannerBtn.setVisible(false);
+            arcaPendingBannerBtn.setManaged(false);
+        }
     }
 
     private StackPane buildLogoNode() {

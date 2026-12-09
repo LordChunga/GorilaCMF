@@ -6,6 +6,7 @@ import com.despensaisabel.pos.ui.dialog.CajaInicialDialog;
 import com.despensaisabel.pos.ui.dialog.CajaManagementDialog;
 import com.despensaisabel.pos.ui.dialog.ModalOverlayHost;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
@@ -39,7 +40,8 @@ public class MainLayoutView extends StackPane {
                 this::switchTab,
                 this::openEditCajaModal,
                 this::openCajaManagementModal,
-                this::openAvailableUpdate);
+                this::openAvailableUpdate,
+                this::openArcaSettings);
         this.controller.setStatusListener(sidebarView::setStatusMessage);
         this.controller.setCajaTotalListener(sidebarView::setCajaTotal);
 
@@ -67,12 +69,14 @@ public class MainLayoutView extends StackPane {
         try {
             posView.reloadClients();
             posView.reloadPaymentConfigs();
+            posView.reloadArcaConfig();
             productsView.refresh();
             comprasView.refresh();
             clientsView.refresh();
             initCajaDiaria();
             triggerDailyAutoBackup();
             checkForGithubUpdates();
+            startArcaOfflineRetry();
             controller.setStatus("Datos cargados.");
             posView.focusSearchField();
         } catch (Exception ex) {
@@ -128,6 +132,7 @@ public class MainLayoutView extends StackPane {
             default -> {
                 posView.reloadClients();
                 posView.reloadPaymentConfigs();
+                posView.reloadArcaConfig();
                 posView.focusSearchField();
                 yield posView;
             }
@@ -138,9 +143,23 @@ public class MainLayoutView extends StackPane {
     private void refreshSharedViews() {
         posView.reloadClients();
         posView.reloadPaymentConfigs();
+        posView.reloadArcaConfig();
         productsView.refresh();
         comprasView.refresh();
         clientsView.refresh();
+    }
+
+    private void openArcaSettings() {
+        sidebarView.setActiveTab(5);
+        switchTab(5);
+        ajustesView.openArcaTab();
+    }
+
+    private void startArcaOfflineRetry() {
+        controller.getServices().getArcaRetryScheduler().setPendingCountListener(
+                count -> Platform.runLater(() -> sidebarView.setArcaPendingCount(count)));
+        controller.getServices().getArcaRetryScheduler().start();
+        controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
     }
 
     private void initCajaDiaria() {

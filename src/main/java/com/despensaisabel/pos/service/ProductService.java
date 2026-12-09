@@ -79,16 +79,27 @@ public class ProductService {
                 parsed.invalidRows());
     }
 
-    public int bulkAdjustPrices(Integer categoryId, String categoryLabel, BigDecimal percent, int roundingStep, String motivo) {
+    public int countForBulkAdjust(Integer categoryId, Integer brandId) {
+        return productDao.countForBulkAdjust(categoryId, brandId);
+    }
+
+    public int bulkAdjustPrices(
+            Integer categoryId,
+            String categoryLabel,
+            Integer brandId,
+            String brandLabel,
+            BigDecimal percent,
+            int roundingStep,
+            String motivo) {
         if (percent == null || percent.compareTo(BigDecimal.ZERO) == 0) {
             throw new ServiceException("Ingresá un porcentaje distinto de 0.");
         }
         if (percent.compareTo(new BigDecimal("-95")) < 0 || percent.compareTo(new BigDecimal("500")) > 0) {
             throw new ServiceException("El porcentaje debe estar entre -95% y +500%.");
         }
-        int updated = productDao.bulkAdjustPrices(categoryId, percent, roundingStep, motivo);
+        int updated = productDao.bulkAdjustPrices(categoryId, brandId, percent, roundingStep, motivo);
         auditService.record("AJUSTE_MASIVO_PRECIOS", "Products",
-                "Categoría: " + categoryLabel + " | " + percent + "% | Redondeo: $" + roundingStep
+                "Categoría: " + categoryLabel + " | Marca: " + brandLabel + " | " + percent + "% | Redondeo: $" + roundingStep
                         + " | Afectados: " + updated + (motivo != null && !motivo.isBlank() ? " | " + motivo : ""));
         return updated;
     }

@@ -43,7 +43,7 @@ public class DatabaseConfig {
     public DatabaseConfig() {
         this.properties = loadProperties();
         this.dbType = readSetting(properties, "DB_TYPE", "db.type", "sqlite").toLowerCase();
-        this.appVersion = readSetting(properties, "APP_VERSION", "app.version", "2.1.0");
+        this.appVersion = readSetting(properties, "APP_VERSION", "app.version", "2.3.0");
         this.githubRepo = readSetting(properties, "GITHUB_REPO", "github.repo", "");
 
         this.host = readSetting(properties, "DB_HOST", "db.host", "localhost");
@@ -252,9 +252,11 @@ public class DatabaseConfig {
     private Properties loadProperties() {
         Properties props = new Properties();
         // 1. Primero defaults desde classpath
+        String bundledVersion = null;
         try (InputStream in = DatabaseConfig.class.getResourceAsStream("/database.properties")) {
             if (in != null) {
                 props.load(in);
+                bundledVersion = props.getProperty("app.version");
             }
         } catch (IOException ignored) {
         }
@@ -265,6 +267,10 @@ public class DatabaseConfig {
                 props.load(in);
             } catch (IOException ignored) {
             }
+        }
+        // 3. Mantener siempre la versión compilada del ejecutable al actualizar la app
+        if (bundledVersion != null && !bundledVersion.isBlank()) {
+            props.setProperty("app.version", bundledVersion.trim());
         }
         return props;
     }

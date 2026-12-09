@@ -9,4 +9,6 @@ public interface CategoryDao {
     List<Category> findAll();
 
     Category findOrCreateByName(String name);
+
+    void deleteById(int categoryId);
 }

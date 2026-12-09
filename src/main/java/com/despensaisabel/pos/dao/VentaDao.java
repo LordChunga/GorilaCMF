@@ -10,10 +10,33 @@ import com.despensaisabel.pos.model.VentaDetalle;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 public interface VentaDao {
 
     SaleConfirmationResult confirmSale(SaleConfirmationRequest request);
+
+    Optional<Venta> findById(String ventaId);
+
+    void updateFiscalInfo(
+            String ventaId,
+            String estadoFiscal,
+            int cbteTipo,
+            int ptoVta,
+            long cbteNro,
+            String cae,
+            String caeVto,
+            int docTipoReceptor,
+            String docNroReceptor,
+            int condicionIvaReceptorId,
+            String arcaError);
+
+    void updateNotaCreditoInfo(
+            String ventaId,
+            int ncTipo,
+            long ncNro,
+            String ncCae,
+            String ncCaeVto);
 
     void cancelarVenta(String ventaId);
 

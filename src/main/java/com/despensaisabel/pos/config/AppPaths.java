@@ -57,6 +57,12 @@ public final class AppPaths {
         return dir;
     }
 
+    public static Path getArcaDir() {
+        Path dir = getAppDataDir().resolve("arca");
+        ensureDir(dir);
+        return dir;
+    }
+
     public static void appendLog(String level, String message) {
         try {
             Path logFile = getLogsDir().resolve("gorillacmf.log");

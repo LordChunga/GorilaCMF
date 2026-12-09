@@ -1,5 +1,6 @@
 package com.despensaisabel.pos.ui.dialog;
 
+import com.despensaisabel.pos.model.Brand;
 import com.despensaisabel.pos.model.Category;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.UnitType;
@@ -29,6 +30,7 @@ public class ProductFormDialog extends VBox {
     private final AppStateController controller;
     private final Runnable onChanged;
     private final ObservableList<Category> categories = FXCollections.observableArrayList();
+    private final ObservableList<Brand> brands = FXCollections.observableArrayList();
 
     private int editingProductId;
     private final TextField barcodeField = new TextField();
@@ -43,6 +45,8 @@ public class ProductFormDialog extends VBox {
     private final TextField minStockField = new TextField("0");
     private final ComboBox<Category> categoryCombo = new ComboBox<>(categories);
     private final TextField newCategoryField = new TextField();
+    private final ComboBox<Brand> brandCombo = new ComboBox<>(brands);
+    private final TextField newBrandField = new TextField();
     private final Button saveBtn = new Button("Guardar");
     private final Button deleteBtn = new Button("Eliminar");
 
@@ -51,10 +55,10 @@ public class ProductFormDialog extends VBox {
         this.onChanged = onChanged;
 
         getStyleClass().add("modal-card");
-        setPrefWidth(440);
-        setMaxWidth(440);
-        setMaxHeight(680);
-        setPadding(new Insets(24));
+        setPrefWidth(460);
+        setMaxWidth(460);
+        setMaxHeight(580);
+        setPadding(new Insets(20));
 
         VBox content = new VBox(8);
 
@@ -77,17 +81,32 @@ public class ProductFormDialog extends VBox {
         unitTypeCombo.valueProperty().addListener((obs, o, newVal) -> updateUnitLabels(newVal));
 
         categoryCombo.setMaxWidth(Double.MAX_VALUE);
+        categoryCombo.setPromptText("Creá o elegí una categoría...");
 
+        newCategoryField.setPromptText("Ej: Bebidas, Golosinas...");
         Button addCatBtn = new Button("+ Categoría");
         addCatBtn.getStyleClass().add("rounded-button");
         addCatBtn.setDisable(true);
         newCategoryField.textProperty().addListener((obs, o, n) ->
                 addCatBtn.setDisable(n == null || n.isBlank()));
         addCatBtn.setOnAction(e -> createCategory());
-
         HBox.setHgrow(newCategoryField, Priority.ALWAYS);
         HBox newCatRow = new HBox(8, newCategoryField, addCatBtn);
         newCatRow.setAlignment(Pos.CENTER_LEFT);
+
+        brandCombo.setMaxWidth(Double.MAX_VALUE);
+        brandCombo.setPromptText("Sin marca");
+
+        newBrandField.setPromptText("Ej: Coca-Cola, Arcor, Bagley...");
+        Button addBrandBtn = new Button("+ Marca");
+        addBrandBtn.getStyleClass().add("rounded-button");
+        addBrandBtn.setDisable(true);
+        newBrandField.textProperty().addListener((obs, o, n) ->
+                addBrandBtn.setDisable(n == null || n.isBlank()));
+        addBrandBtn.setOnAction(e -> createBrand());
+        HBox.setHgrow(newBrandField, Priority.ALWAYS);
+        HBox newBrandRow = new HBox(8, newBrandField, addBrandBtn);
+        newBrandRow.setAlignment(Pos.CENTER_LEFT);
 
         Button newBtn = new Button("Nuevo");
         newBtn.getStyleClass().add("rounded-button");
@@ -109,7 +128,7 @@ public class ProductFormDialog extends VBox {
         HBox.setHgrow(newBtn, Priority.ALWAYS);
         HBox.setHgrow(saveBtn, Priority.ALWAYS);
         HBox.setHgrow(deleteBtn, Priority.ALWAYS);
-        VBox.setMargin(footerButtons, new Insets(16, 0, 0, 0));
+        VBox.setMargin(footerButtons, new Insets(14, 0, 0, 0));
 
         priceLabel.getStyleClass().add("muted-text");
         stockLabel.getStyleClass().add("muted-text");
@@ -129,8 +148,10 @@ public class ProductFormDialog extends VBox {
                 mutedLabel("Costo ($)"), costField,
                 priceLabel, salePriceField,
                 stockRow,
-                mutedLabel("Categoría"), categoryCombo,
+                mutedLabel("Categoría *"), categoryCombo,
                 mutedLabel("Nueva categoría"), newCatRow,
+                mutedLabel("Marca (opcional)"), brandCombo,
+                mutedLabel("Nueva marca"), newBrandRow,
                 footerButtons
         );
 
@@ -142,6 +163,7 @@ public class ProductFormDialog extends VBox {
 
         wireValidation();
         loadCategories();
+        loadBrands();
         if (productToEdit != null) {
             populateForm(productToEdit);
         } else {
@@ -161,6 +183,20 @@ public class ProductFormDialog extends VBox {
         }
     }
 
+    private void loadBrands() {
+        try {
+            List<Brand> all = controller.getServices().getBrandService().getAllBrands();
+            brands.clear();
+            brands.add(new Brand(0, "Sin marca"));
+            brands.addAll(all);
+            if (brandCombo.getValue() == null) {
+                brandCombo.setValue(brands.get(0));
+            }
+        } catch (Exception ex) {
+            controller.setStatus("Error al cargar marcas: " + ex.getMessage());
+        }
+    }
+
     private void populateForm(Product p) {
         editingProductId = p.getId();
         barcodeField.setText(p.getBarcode());
@@ -175,6 +211,14 @@ public class ProductFormDialog extends VBox {
                 .filter(c -> c.getId() == p.getCategoryId())
                 .findFirst()
                 .ifPresent(categoryCombo::setValue);
+        if (p.getBrandId() != null) {
+            brands.stream()
+                    .filter(b -> b.getId() == p.getBrandId())
+                    .findFirst()
+                    .ifPresentOrElse(brandCombo::setValue, () -> brandCombo.setValue(brands.get(0)));
+        } else if (!brands.isEmpty()) {
+            brandCombo.setValue(brands.get(0));
+        }
         updateUnitLabels(p.getUnitType());
         validateForm();
     }
@@ -191,6 +235,11 @@ public class ProductFormDialog extends VBox {
         minStockField.setText("0");
         if (!categories.isEmpty()) {
             categoryCombo.setValue(categories.get(0));
+        } else {
+            categoryCombo.setValue(null);
+        }
+        if (!brands.isEmpty()) {
+            brandCombo.setValue(brands.get(0));
         }
         updateUnitLabels("Unidad");
         validateForm();
@@ -233,18 +282,34 @@ public class ProductFormDialog extends VBox {
                     .findFirst()
                     .ifPresent(categoryCombo::setValue);
             newCategoryField.clear();
-            controller.setStatus("Categoría '" + created.getName() + "' asignada.");
+            controller.setStatus("Categoría '" + created.getName() + "' creada y asignada.");
         } catch (Exception ex) {
             controller.setStatus("No se pudo crear la categoría: " + ex.getMessage());
+        }
+    }
+
+    private void createBrand() {
+        try {
+            Brand created = controller.getServices().getBrandService().createBrand(newBrandField.getText());
+            loadBrands();
+            brands.stream()
+                    .filter(b -> b.getId() == created.getId())
+                    .findFirst()
+                    .ifPresent(brandCombo::setValue);
+            newBrandField.clear();
+            controller.setStatus("Marca '" + created.getName() + "' creada y asignada.");
+        } catch (Exception ex) {
+            controller.setStatus("No se pudo crear la marca: " + ex.getMessage());
         }
     }
 
     private void saveProduct() {
         Category cat = categoryCombo.getValue();
         if (cat == null) {
-            controller.setStatus("Seleccioná una categoría.");
+            controller.setStatus("Seleccioná o creá una categoría.");
             return;
         }
+        Brand brand = brandCombo.getValue();
         BigDecimal sale = CurrencyFormatter.parseDecimal(salePriceField.getText());
         BigDecimal cost = CurrencyFormatter.parseDecimal(costField.getText());
         BigDecimal stock = CurrencyFormatter.parseDecimal(stockField.getText());
@@ -260,6 +325,7 @@ public class ProductFormDialog extends VBox {
         p.setStock(stock != null ? stock : BigDecimal.ZERO);
         p.setMinStock(minStock != null && minStock.compareTo(BigDecimal.ZERO) >= 0 ? minStock : BigDecimal.ZERO);
         p.setCategoryId(cat.getId());
+        p.setBrandId(brand != null && brand.getId() > 0 ? brand.getId() : null);
         p.setUnitType(unitTypeCombo.getValue());
 
         try {

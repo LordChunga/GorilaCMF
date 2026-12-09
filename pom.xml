@@ -6,7 +6,7 @@
 
     <groupId>com.despensaisabel</groupId>
     <artifactId>gorillacmf-pos</artifactId>
-    <version>2.1.0</version>
+    <version>2.3.0</version>
     <packaging>jar</packaging>
 
     <name>GorillaCMF - Punto de Venta</name>
@@ -23,6 +23,8 @@
         <hikari.version>6.2.1</hikari.version>
         <flyway.version>11.3.4</flyway.version>
         <slf4j.version>2.0.16</slf4j.version>
+        <bouncycastle.version>1.79</bouncycastle.version>
+        <zxing.version>3.5.3</zxing.version>
     </properties>
 
     <dependencies>
@@ -81,6 +83,25 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
             <version>${slf4j.version}</version>
+        </dependency>
+
+        <!-- ARCA WSAA CMS/PKCS#7 signing & CSR generation (100% free direct SOAP) -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+
+        <!-- ARCA Official QR Code generation -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
         </dependency>
 
         <!-- Unit testing -->

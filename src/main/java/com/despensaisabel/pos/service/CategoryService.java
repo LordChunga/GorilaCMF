@@ -23,4 +23,11 @@ public class CategoryService {
         }
         return categoryDao.findOrCreateByName(name.trim());
     }
+
+    public void deleteCategory(int categoryId) {
+        if (categoryId <= 0) {
+            throw new ServiceException("Seleccioná una categoría válida para eliminar.");
+        }
+        categoryDao.deleteById(categoryId);
+    }
 }

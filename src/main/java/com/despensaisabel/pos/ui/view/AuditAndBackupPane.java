@@ -2,6 +2,7 @@ package com.despensaisabel.pos.ui.view;
 
 import com.despensaisabel.pos.model.AuditLog;
 import com.despensaisabel.pos.ui.AppStateController;
+import com.despensaisabel.pos.ui.dialog.RestoreBackupConfirmDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -18,7 +19,10 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
+import java.awt.Desktop;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -28,6 +32,7 @@ public class AuditAndBackupPane extends VBox {
     private final AppStateController controller;
     private final ObservableList<AuditLog> auditLogs = FXCollections.observableArrayList();
     private final Label backupPathLabel = new Label("Carpeta de respaldos: consultando...");
+    private final Label backupFeedbackLabel = new Label("");
 
     public AuditAndBackupPane(AppStateController controller) {
         this.controller = controller;
@@ -46,17 +51,30 @@ public class AuditAndBackupPane extends VBox {
         backupPathLabel.setStyle("-fx-font-size: 12px;");
         backupPathLabel.setWrapText(true);
 
+        backupFeedbackLabel.setStyle("-fx-font-size: 12px;");
+        backupFeedbackLabel.setWrapText(true);
+        backupFeedbackLabel.setVisible(false);
+        backupFeedbackLabel.setManaged(false);
+
         Button quickBackupBtn = new Button("Crear Backup Ahora");
         quickBackupBtn.getStyleClass().add("primary-button");
         quickBackupBtn.setOnAction(e -> runBackup(null));
 
-        Button customBackupBtn = new Button("Guardar Backup en Otra Carpeta...");
+        Button customBackupBtn = new Button("Guardar en Otra Carpeta...");
         customBackupBtn.getStyleClass().add("rounded-button");
         customBackupBtn.setOnAction(e -> chooseAndRunBackup());
 
-        HBox backupBtns = new HBox(10, quickBackupBtn, customBackupBtn);
+        Button restoreBackupBtn = new Button("Importar / Restaurar Backup...");
+        restoreBackupBtn.getStyleClass().add("warning-button");
+        restoreBackupBtn.setOnAction(e -> chooseAndRestoreBackup());
+
+        Button openFolderBtn = new Button("Abrir Carpeta");
+        openFolderBtn.getStyleClass().add("pos-secondary-button");
+        openFolderBtn.setOnAction(e -> openBackupFolder());
+
+        HBox backupBtns = new HBox(10, quickBackupBtn, customBackupBtn, restoreBackupBtn, openFolderBtn);
         backupBtns.setAlignment(Pos.CENTER_LEFT);
-        backupCard.getChildren().addAll(backupTitle, backupPathLabel, backupBtns);
+        backupCard.getChildren().addAll(backupTitle, backupPathLabel, backupBtns, backupFeedbackLabel);
 
         Label auditTitle = new Label("Registro de Auditoría (Últimas 150 acciones)");
         auditTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
@@ -120,15 +138,93 @@ public class AuditAndBackupPane extends VBox {
         }
     }
 
-    private void runBackup(java.nio.file.Path customPath) {
+    private void chooseAndRestoreBackup() {
+        String ext = controller.getServices().getBackupService().getBackupExtension();
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Seleccionar copia de seguridad para importar (" + ext + ")");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Backup GorillaCMF (*" + ext + ")", "*" + ext));
+
+        try {
+            Path defaultDir = Path.of(controller.getServices().getBackupService().getDefaultBackupDirectory());
+            if (Files.isDirectory(defaultDir)) {
+                chooser.setInitialDirectory(defaultDir.toFile());
+            }
+        } catch (Exception ignored) {
+        }
+
+        File file = chooser.showOpenDialog(getScene() != null ? getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+
+        Path selectedPath = file.toPath();
+        RestoreBackupConfirmDialog dialog = new RestoreBackupConfirmDialog(
+                selectedPath,
+                () -> {
+                    controller.closeModal();
+                    runRestore(selectedPath);
+                },
+                controller::closeModal
+        );
+        controller.showModal(dialog, true);
+    }
+
+    private void runBackup(Path customPath) {
         controller.setStatus("Creando copia de seguridad...");
+        showFeedback("Creando copia de seguridad...", false);
         AsyncRunner.run(
                 () -> controller.getServices().getBackupService().createManualBackup(customPath),
                 createdPath -> {
-                    controller.setStatus("Backup creado exitosamente: " + createdPath.getFileName());
+                    String msg = "Backup creado exitosamente: " + createdPath.getFileName();
+                    controller.setStatus(msg);
+                    showFeedback(msg, false);
                     refresh();
                 },
-                ex -> controller.setStatus("Error en backup: " + ex.getMessage())
+                ex -> {
+                    String msg = "Error en backup: " + ex.getMessage();
+                    controller.setStatus(msg);
+                    showFeedback(msg, true);
+                }
         );
+    }
+
+    private void runRestore(Path backupFile) {
+        controller.setStatus("Importando copia de seguridad...");
+        showFeedback("Validando e importando backup " + backupFile.getFileName() + "...", false);
+        AsyncRunner.run(
+                () -> controller.getServices().getBackupService().restoreFromBackup(backupFile),
+                safetyPath -> {
+                    String msg = "Backup restaurado correctamente (" + backupFile.getFileName()
+                            + "). Respaldo previo guardado en: " + safetyPath.getFileName();
+                    controller.setStatus("Copia de seguridad restaurada correctamente.");
+                    showFeedback(msg, false);
+                    controller.refreshCajaTotal();
+                    controller.notifyDataChanged();
+                    refresh();
+                },
+                ex -> {
+                    String msg = "No se pudo importar el backup: " + ex.getMessage();
+                    controller.setStatus(msg);
+                    showFeedback(msg, true);
+                }
+        );
+    }
+
+    private void openBackupFolder() {
+        try {
+            Path dir = Path.of(controller.getServices().getBackupService().getDefaultBackupDirectory());
+            if (Files.isDirectory(dir) && Desktop.isDesktopSupported()) {
+                Desktop.getDesktop().open(dir.toFile());
+            }
+        } catch (Exception ex) {
+            showFeedback("No se pudo abrir la carpeta de backups: " + ex.getMessage(), true);
+        }
+    }
+
+    private void showFeedback(String message, boolean isError) {
+        backupFeedbackLabel.setText(message);
+        backupFeedbackLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + (isError ? "#F87171;" : "#4ADE80;"));
+        backupFeedbackLabel.setVisible(true);
+        backupFeedbackLabel.setManaged(true);
     }
 }

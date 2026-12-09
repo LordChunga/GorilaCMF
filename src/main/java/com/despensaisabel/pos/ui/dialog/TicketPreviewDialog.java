@@ -9,6 +9,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -24,15 +26,24 @@ public class TicketPreviewDialog extends VBox {
             String ticketText,
             String suggestedFileName,
             String clientPhone) {
+        this(controller, ticketText, suggestedFileName, clientPhone, null);
+    }
+
+    public TicketPreviewDialog(
+            AppStateController controller,
+            String ticketText,
+            String suggestedFileName,
+            String clientPhone,
+            Image qrImage) {
         getStyleClass().add("modal-card");
-        setPrefWidth(480);
-        setMaxWidth(480);
-        setMaxHeight(600);
+        setPrefWidth(qrImage != null ? 620 : 480);
+        setMaxWidth(qrImage != null ? 620 : 480);
+        setMaxHeight(620);
         setSpacing(12);
         setPadding(new Insets(22));
 
         Label icon = GlyphFactory.create("\uE749", 18, "#5E42A6");
-        Label title = new Label("Comprobante / Ticket");
+        Label title = new Label(qrImage != null ? "Comprobante Fiscal ARCA / QR" : "Comprobante / Ticket");
         title.getStyleClass().add("modal-title");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -46,7 +57,32 @@ public class TicketPreviewDialog extends VBox {
         TextArea preview = new TextArea(ticketText);
         preview.setEditable(false);
         preview.getStyleClass().add("ticket-area");
-        preview.setPrefHeight(340);
+        preview.setPrefHeight(360);
+        HBox.setHgrow(preview, Priority.ALWAYS);
+
+        HBox body = new HBox(12, preview);
+        if (qrImage != null) {
+            ImageView qrView = new ImageView(qrImage);
+            qrView.setFitWidth(148);
+            qrView.setFitHeight(148);
+            qrView.setPreserveRatio(true);
+
+            Label qrCaption = new Label("QR Oficial ARCA");
+            qrCaption.setStyle("-fx-font-weight: bold; -fx-font-size: 12px;");
+            Label qrSub = new Label("Escaneable para validar el CAE");
+            qrSub.getStyleClass().add("muted-text");
+            qrSub.setStyle("-fx-font-size: 10.5px;");
+            qrSub.setWrapText(true);
+            qrSub.setAlignment(Pos.CENTER);
+
+            VBox qrBox = new VBox(8, qrView, qrCaption, qrSub);
+            qrBox.getStyleClass().add("pos-inner-card");
+            qrBox.setPadding(new Insets(12));
+            qrBox.setAlignment(Pos.CENTER);
+            qrBox.setPrefWidth(174);
+            qrBox.setMinWidth(174);
+            body.getChildren().add(qrBox);
+        }
 
         TextField phoneField = new TextField(clientPhone != null ? clientPhone : "");
         phoneField.setPromptText("Teléfono WhatsApp (opcional, ej. 54911...)");
@@ -54,7 +90,7 @@ public class TicketPreviewDialog extends VBox {
         Button printBtn = new Button("Imprimir");
         printBtn.getStyleClass().add("primary-button");
         printBtn.setOnAction(e -> {
-            boolean ok = TicketPrinter.printTicket(ticketText, getScene() != null ? getScene().getWindow() : null);
+            boolean ok = TicketPrinter.printTicket(ticketText, qrImage, getScene() != null ? getScene().getWindow() : null);
             controller.setStatus(ok ? "Ticket enviado a la impresora." : "Impresión cancelada o sin impresora disponible.");
         });
 
@@ -94,6 +130,6 @@ public class TicketPreviewDialog extends VBox {
         HBox actions = new HBox(8, printBtn, saveBtn, waBtn, closeBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
 
-        getChildren().addAll(header, preview, phoneField, actions);
+        getChildren().addAll(header, body, phoneField, actions);
     }
 }

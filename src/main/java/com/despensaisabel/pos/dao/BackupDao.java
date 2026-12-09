@@ -6,5 +6,7 @@ public interface BackupDao {
 
     void createNativeSqlBackup(Path destinationFile);
 
+    void restoreNativeSqlBackup(Path sourceBackupFile);
+
     String getDefaultBackupDirectory();
 }

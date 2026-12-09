@@ -66,4 +66,28 @@ public class SqliteCategoryDao implements CategoryDao {
             throw new DataAccessException("Error al crear la categoría: " + ex.getMessage(), ex);
         }
     }
+
+    @Override
+    public void deleteById(int categoryId) {
+        String countSql = "SELECT COUNT(*) FROM Products WHERE CategoryId = ?;";
+        String deleteSql = "DELETE FROM Categories WHERE Id = ?;";
+        try (Connection conn = databaseConfig.getConnection()) {
+            try (PreparedStatement countPs = conn.prepareStatement(countSql)) {
+                countPs.setInt(1, categoryId);
+                try (ResultSet rs = countPs.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        throw new DataAccessException("No se puede eliminar la categoría porque tiene productos asociados.", null);
+                    }
+                }
+            }
+            try (PreparedStatement delPs = conn.prepareStatement(deleteSql)) {
+                delPs.setInt(1, categoryId);
+                delPs.executeUpdate();
+            }
+        } catch (DataAccessException ex) {
+            throw ex;
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al eliminar la categoría: " + ex.getMessage(), ex);
+        }
+    }
 }

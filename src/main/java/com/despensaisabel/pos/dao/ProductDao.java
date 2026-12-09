@@ -22,5 +22,7 @@ public interface ProductDao {
 
     ProductImportResult importProducts(List<ProductImportRow> rows);
 
-    int bulkAdjustPrices(Integer categoryId, BigDecimal percent, int roundingStep, String motivo);
+    int countForBulkAdjust(Integer categoryId, Integer brandId);
+
+    int bulkAdjustPrices(Integer categoryId, Integer brandId, BigDecimal percent, int roundingStep, String motivo);
 }

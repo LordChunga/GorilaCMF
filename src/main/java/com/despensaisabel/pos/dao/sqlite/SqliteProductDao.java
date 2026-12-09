@@ -14,6 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,15 +34,18 @@ public class SqliteProductDao implements ProductDao {
         String sql = """
                 SELECT
                     p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
-                    p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName, p.UnitType
+                    p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName,
+                    p.BrandId, COALESCE(b.Name, '') AS BrandName, p.UnitType
                 FROM Products p
                 INNER JOIN Categories c ON c.Id = p.CategoryId
+                LEFT JOIN Brands b ON b.Id = p.BrandId
                 WHERE ? = ''
                    OR CAST(p.Id AS TEXT) LIKE ?
                    OR p.Name LIKE ?
                    OR p.Barcode LIKE ?
                    OR p.InternalCode LIKE ?
                    OR c.Name LIKE ?
+                   OR COALESCE(b.Name, '') LIKE ?
                 ORDER BY p.Name COLLATE NOCASE;
                 """;
 
@@ -54,6 +58,7 @@ public class SqliteProductDao implements ProductDao {
             ps.setString(4, term);
             ps.setString(5, term);
             ps.setString(6, term);
+            ps.setString(7, term);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     results.add(mapProduct(rs));
@@ -71,9 +76,11 @@ public class SqliteProductDao implements ProductDao {
         String sql = """
                 SELECT
                     p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
-                    p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName, p.UnitType
+                    p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName,
+                    p.BrandId, COALESCE(b.Name, '') AS BrandName, p.UnitType
                 FROM Products p
                 INNER JOIN Categories c ON c.Id = p.CategoryId
+                LEFT JOIN Brands b ON b.Id = p.BrandId
                 WHERE CAST(p.Id AS TEXT) = ?
                    OR p.Barcode = ? COLLATE NOCASE
                    OR p.InternalCode = ? COLLATE NOCASE
@@ -96,8 +103,8 @@ public class SqliteProductDao implements ProductDao {
     public void save(Product product) {
         if (product.getId() == 0) {
             String insertSql = """
-                    INSERT INTO Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, UnitType)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    INSERT INTO Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """;
             try (Connection conn = databaseConfig.getConnection();
                  PreparedStatement ps = conn.prepareStatement(insertSql)) {
@@ -109,7 +116,12 @@ public class SqliteProductDao implements ProductDao {
                 ps.setDouble(6, product.getStock().doubleValue());
                 ps.setDouble(7, product.getMinStock().doubleValue());
                 ps.setInt(8, product.getCategoryId());
-                ps.setString(9, product.getUnitType());
+                if (product.getBrandId() != null) {
+                    ps.setInt(9, product.getBrandId());
+                } else {
+                    ps.setNull(9, Types.INTEGER);
+                }
+                ps.setString(10, product.getUnitType());
                 ps.executeUpdate();
             } catch (SQLException ex) {
                 throw new DataAccessException("Error al crear el producto: " + ex.getMessage(), ex);
@@ -120,7 +132,7 @@ public class SqliteProductDao implements ProductDao {
         String updateSql = """
                 UPDATE Products
                 SET Barcode = ?, InternalCode = ?, Name = ?, SalePrice = ?, CostPrice = ?,
-                    Stock = ?, MinStock = ?, CategoryId = ?, UnitType = ?
+                    Stock = ?, MinStock = ?, CategoryId = ?, BrandId = ?, UnitType = ?
                 WHERE Id = ?;
                 """;
         try (Connection conn = databaseConfig.getConnection();
@@ -133,8 +145,13 @@ public class SqliteProductDao implements ProductDao {
             ps.setDouble(6, product.getStock().doubleValue());
             ps.setDouble(7, product.getMinStock().doubleValue());
             ps.setInt(8, product.getCategoryId());
-            ps.setString(9, product.getUnitType());
-            ps.setInt(10, product.getId());
+            if (product.getBrandId() != null) {
+                ps.setInt(9, product.getBrandId());
+            } else {
+                ps.setNull(9, Types.INTEGER);
+            }
+            ps.setString(10, product.getUnitType());
+            ps.setInt(11, product.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new DataAccessException("Error al actualizar el producto: " + ex.getMessage(), ex);
@@ -226,10 +243,44 @@ public class SqliteProductDao implements ProductDao {
     }
 
     @Override
-    public int bulkAdjustPrices(Integer categoryId, BigDecimal percent, int roundingStep, String motivo) {
-        String selectSql = categoryId != null
-                ? "SELECT Id, Name, SalePrice FROM Products WHERE CategoryId = ?;"
-                : "SELECT Id, Name, SalePrice FROM Products;";
+    public int countForBulkAdjust(Integer categoryId, Integer brandId) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM Products WHERE 1 = 1");
+        List<Integer> params = new ArrayList<>();
+        if (categoryId != null) {
+            sql.append(" AND CategoryId = ?");
+            params.add(categoryId);
+        }
+        if (brandId != null) {
+            sql.append(" AND BrandId = ?");
+            params.add(brandId);
+        }
+        sql.append(";");
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setInt(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            return 0;
+        }
+    }
+
+    @Override
+    public int bulkAdjustPrices(Integer categoryId, Integer brandId, BigDecimal percent, int roundingStep, String motivo) {
+        StringBuilder selectSql = new StringBuilder("SELECT Id, Name, SalePrice FROM Products WHERE 1 = 1");
+        List<Integer> params = new ArrayList<>();
+        if (categoryId != null) {
+            selectSql.append(" AND CategoryId = ?");
+            params.add(categoryId);
+        }
+        if (brandId != null) {
+            selectSql.append(" AND BrandId = ?");
+            params.add(brandId);
+        }
+        selectSql.append(";");
         String updateSql = "UPDATE Products SET SalePrice = ? WHERE Id = ?;";
         String historySql = """
                 INSERT INTO PriceHistory (ProductId, ProductoNombre, OldSalePrice, NewSalePrice, ChangePercent, Motivo)
@@ -243,9 +294,9 @@ public class SqliteProductDao implements ProductDao {
             conn.setAutoCommit(false);
             try {
                 List<Product> targets = new ArrayList<>();
-                try (PreparedStatement ps = conn.prepareStatement(selectSql)) {
-                    if (categoryId != null) {
-                        ps.setInt(1, categoryId);
+                try (PreparedStatement ps = conn.prepareStatement(selectSql.toString())) {
+                    for (int i = 0; i < params.size(); i++) {
+                        ps.setInt(i + 1, params.get(i));
                     }
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
@@ -357,6 +408,9 @@ public class SqliteProductDao implements ProductDao {
         p.setMinStock(SqliteDateUtil.getDecimalQty(rs, "MinStock"));
         p.setCategoryId(rs.getInt("CategoryId"));
         p.setCategoryName(rs.getString("CategoryName"));
+        int bid = rs.getInt("BrandId");
+        p.setBrandId(rs.wasNull() ? null : bid);
+        p.setBrandName(rs.getString("BrandName"));
         p.setUnitType(rs.getString("UnitType"));
         return p;
     }

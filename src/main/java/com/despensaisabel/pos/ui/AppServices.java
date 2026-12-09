@@ -2,8 +2,10 @@ package com.despensaisabel.pos.ui;
 
 import com.despensaisabel.pos.config.DatabaseConfig;
 import com.despensaisabel.pos.config.SchemaInitializer;
+import com.despensaisabel.pos.dao.ArcaDao;
 import com.despensaisabel.pos.dao.AuditDao;
 import com.despensaisabel.pos.dao.BackupDao;
+import com.despensaisabel.pos.dao.BrandDao;
 import com.despensaisabel.pos.dao.CajaDiariaDao;
 import com.despensaisabel.pos.dao.CategoryDao;
 import com.despensaisabel.pos.dao.ClientDao;
@@ -13,8 +15,10 @@ import com.despensaisabel.pos.dao.PaymentConfigDao;
 import com.despensaisabel.pos.dao.ProductDao;
 import com.despensaisabel.pos.dao.ProveedorDao;
 import com.despensaisabel.pos.dao.VentaDao;
+import com.despensaisabel.pos.dao.sqlite.SqliteArcaDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteAuditDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteBackupDao;
+import com.despensaisabel.pos.dao.sqlite.SqliteBrandDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteCajaDiariaDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteCategoryDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteClientDao;
@@ -24,8 +28,10 @@ import com.despensaisabel.pos.dao.sqlite.SqlitePaymentConfigDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteProductDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteProveedorDao;
 import com.despensaisabel.pos.dao.sqlite.SqliteVentaDao;
+import com.despensaisabel.pos.dao.sqlserver.SqlServerArcaDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerAuditDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerBackupDao;
+import com.despensaisabel.pos.dao.sqlserver.SqlServerBrandDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerCajaDiariaDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerCategoryDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerClientDao;
@@ -37,6 +43,7 @@ import com.despensaisabel.pos.dao.sqlserver.SqlServerProveedorDao;
 import com.despensaisabel.pos.dao.sqlserver.SqlServerVentaDao;
 import com.despensaisabel.pos.service.AuditService;
 import com.despensaisabel.pos.service.BackupService;
+import com.despensaisabel.pos.service.BrandService;
 import com.despensaisabel.pos.service.CajaDiariaService;
 import com.despensaisabel.pos.service.CategoryService;
 import com.despensaisabel.pos.service.ClientService;
@@ -50,6 +57,14 @@ import com.despensaisabel.pos.service.TicketService;
 import com.despensaisabel.pos.service.UpdateCheckService;
 import com.despensaisabel.pos.service.VentaService;
 import com.despensaisabel.pos.service.XlsxProductImporter;
+import com.despensaisabel.pos.service.arca.ArcaAuthService;
+import com.despensaisabel.pos.service.arca.ArcaBillingService;
+import com.despensaisabel.pos.service.arca.ArcaCryptoService;
+import com.despensaisabel.pos.service.arca.ArcaPadronService;
+import com.despensaisabel.pos.service.arca.ArcaQrService;
+import com.despensaisabel.pos.service.arca.ArcaRetryScheduler;
+import com.despensaisabel.pos.service.arca.ArcaSoapClient;
+import com.despensaisabel.pos.service.arca.ArcaWsfeService;
 
 public class AppServices {
 
@@ -57,6 +72,7 @@ public class AppServices {
     private final SchemaInitializer schemaInitializer;
     private final AuditService auditService;
     private final CategoryService categoryService;
+    private final BrandService brandService;
     private final ProductService productService;
     private final ClientService clientService;
     private final VentaService ventaService;
@@ -69,6 +85,8 @@ public class AppServices {
     private final CsvExportService csvExportService;
     private final BackupService backupService;
     private final UpdateCheckService updateCheckService;
+    private final ArcaBillingService arcaBillingService;
+    private final ArcaRetryScheduler arcaRetryScheduler;
 
     public AppServices() {
         this.databaseConfig = new DatabaseConfig();
@@ -77,6 +95,7 @@ public class AppServices {
         boolean sqlite = databaseConfig.isSqlite();
         AuditDao auditDao = sqlite ? new SqliteAuditDao(databaseConfig) : new SqlServerAuditDao(databaseConfig);
         CategoryDao categoryDao = sqlite ? new SqliteCategoryDao(databaseConfig) : new SqlServerCategoryDao(databaseConfig);
+        BrandDao brandDao = sqlite ? new SqliteBrandDao(databaseConfig) : new SqlServerBrandDao(databaseConfig);
         ProductDao productDao = sqlite ? new SqliteProductDao(databaseConfig) : new SqlServerProductDao(databaseConfig);
         ClientDao clientDao = sqlite ? new SqliteClientDao(databaseConfig) : new SqlServerClientDao(databaseConfig);
         VentaDao ventaDao = sqlite ? new SqliteVentaDao(databaseConfig) : new SqlServerVentaDao(databaseConfig);
@@ -86,12 +105,24 @@ public class AppServices {
         MetricasDao metricasDao = sqlite ? new SqliteMetricasDao(databaseConfig) : new SqlServerMetricasDao(databaseConfig);
         PaymentConfigDao paymentConfigDao = sqlite ? new SqlitePaymentConfigDao(databaseConfig) : new SqlServerPaymentConfigDao(databaseConfig);
         BackupDao backupDao = sqlite ? new SqliteBackupDao(databaseConfig) : new SqlServerBackupDao(databaseConfig);
+        ArcaDao arcaDao = sqlite ? new SqliteArcaDao(databaseConfig) : new SqlServerArcaDao(databaseConfig);
 
         this.auditService = new AuditService(auditDao);
         this.categoryService = new CategoryService(categoryDao);
+        this.brandService = new BrandService(brandDao);
         this.productService = new ProductService(productDao, new XlsxProductImporter(), auditService);
         this.clientService = new ClientService(clientDao, ventaDao, auditService);
-        this.ventaService = new VentaService(ventaDao, auditService);
+        ArcaCryptoService arcaCryptoService = new ArcaCryptoService();
+        ArcaSoapClient arcaSoapClient = new ArcaSoapClient();
+        ArcaAuthService arcaAuthService = new ArcaAuthService(arcaDao, arcaCryptoService, arcaSoapClient);
+        ArcaWsfeService arcaWsfeService = new ArcaWsfeService(arcaSoapClient);
+        ArcaPadronService arcaPadronService = new ArcaPadronService(arcaAuthService, arcaSoapClient);
+        ArcaQrService arcaQrService = new ArcaQrService();
+        this.arcaBillingService = new ArcaBillingService(
+                arcaDao, ventaDao, clientDao, auditService,
+                arcaCryptoService, arcaAuthService, arcaWsfeService, arcaPadronService, arcaQrService);
+        this.arcaRetryScheduler = new ArcaRetryScheduler(arcaBillingService);
+        this.ventaService = new VentaService(ventaDao, auditService, arcaBillingService);
         this.compraService = new CompraService(compraDao, auditService);
         this.proveedorService = new ProveedorService(proveedorDao);
         this.cajaDiariaService = new CajaDiariaService(cajaDiariaDao, auditService);
@@ -99,7 +130,7 @@ public class AppServices {
         this.paymentConfigService = new PaymentConfigService(paymentConfigDao, auditService);
         this.ticketService = new TicketService();
         this.csvExportService = new CsvExportService();
-        this.backupService = new BackupService(backupDao, auditService, databaseConfig);
+        this.backupService = new BackupService(backupDao, auditService, databaseConfig, schemaInitializer);
         this.updateCheckService = new UpdateCheckService(databaseConfig);
     }
 
@@ -117,6 +148,10 @@ public class AppServices {
 
     public CategoryService getCategoryService() {
         return categoryService;
+    }
+
+    public BrandService getBrandService() {
+        return brandService;
     }
 
     public ProductService getProductService() {
@@ -167,7 +202,16 @@ public class AppServices {
         return updateCheckService;
     }
 
+    public ArcaBillingService getArcaBillingService() {
+        return arcaBillingService;
+    }
+
+    public ArcaRetryScheduler getArcaRetryScheduler() {
+        return arcaRetryScheduler;
+    }
+
     public void shutdown() {
+        arcaRetryScheduler.shutdown();
         databaseConfig.close();
     }
 }

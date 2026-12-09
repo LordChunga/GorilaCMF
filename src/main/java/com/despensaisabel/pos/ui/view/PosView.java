@@ -1,5 +1,7 @@
 package com.despensaisabel.pos.ui.view;
 
+import com.despensaisabel.pos.model.ArcaConfig;
+import com.despensaisabel.pos.model.ArcaFiscalOutcome;
 import com.despensaisabel.pos.model.CartItem;
 import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.model.HeldSale;
@@ -18,6 +20,7 @@ import com.despensaisabel.pos.ui.dialog.MixedPaymentDialog;
 import com.despensaisabel.pos.ui.dialog.PriceCheckDialog;
 import com.despensaisabel.pos.ui.dialog.TicketPreviewDialog;
 import com.despensaisabel.pos.ui.dialog.WeightQuantityDialog;
+import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import javafx.application.Platform;
@@ -28,6 +31,7 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -36,6 +40,7 @@ import javafx.scene.control.Separator;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -91,8 +96,21 @@ public class PosView extends HBox {
     private final Label changeValueLabel = new Label("Vuelto: $ 0,00");
 
     private final Label activeMethodLabel = new Label("Efectivo");
+    private final Label processSaleBtnLabel = new Label("Procesar Venta (F2)");
     private final Button processSaleBtn = new Button();
     private final Button mixedPayBtn = new Button("Pago Mixto (2 medios)");
+
+    // ARCA quick billing & Padrón A5 lookup controls
+    private ArcaConfig arcaConfig = new ArcaConfig();
+    private final TextField quickCuitField = new TextField();
+    private final Button lookupCuitBtn = new Button("ARCA");
+    private final HBox quickCuitRow = new HBox(6);
+    private final Label clientFiscalMetaLabel = new Label("");
+    private final CheckBox emitArcaCheck = new CheckBox("Emitir Factura ARCA");
+    private final Label arcaComprobanteBadge = new Label("Factura C");
+    private final HBox arcaToggleRow = new HBox(8);
+    private final VBox buyerDocBox = new VBox(4);
+    private final TextField buyerDocField = new TextField();
 
     private final Map<String, Button> paymentButtons = new LinkedHashMap<>();
     private final Map<String, BigDecimal> configuredSurcharges = new LinkedHashMap<>();
@@ -102,6 +120,7 @@ public class PosView extends HBox {
     private String lastTicketText;
     private String lastTicketInvoice;
     private String lastTicketPhone;
+    private Image lastTicketQrImage;
 
     public PosView(AppStateController controller) {
         this.controller = controller;
@@ -141,6 +160,20 @@ public class PosView extends HBox {
         }
     }
 
+    public void reloadArcaConfig() {
+        try {
+            this.arcaConfig = controller.getServices().getArcaBillingService().getConfig();
+            boolean active = arcaConfig != null && arcaConfig.isConfiguredForBilling();
+            arcaToggleRow.setVisible(active);
+            arcaToggleRow.setManaged(active);
+            quickCuitRow.setVisible(active);
+            quickCuitRow.setManaged(active);
+            emitArcaCheck.setSelected(active && arcaConfig.isFacturarPorDefecto());
+            updateArcaUiState();
+        } catch (Exception ignored) {
+        }
+    }
+
     public void reloadClients() {
         try {
             List<Client> loaded = controller.getServices().getClientService().getAllClients();
@@ -168,6 +201,18 @@ public class PosView extends HBox {
         boolean isCustom = this.selectedClient.getId() > 0;
         clearClientBtn.setVisible(isCustom);
         clearClientBtn.setManaged(isCustom);
+
+        String cuit = this.selectedClient.getCuit();
+        if (cuit != null && !cuit.isBlank()) {
+            clientFiscalMetaLabel.setText("CUIT " + cuit + " • " + this.selectedClient.getCondicionIvaLabel());
+            clientFiscalMetaLabel.setVisible(true);
+            clientFiscalMetaLabel.setManaged(true);
+        } else {
+            clientFiscalMetaLabel.setText("");
+            clientFiscalMetaLabel.setVisible(false);
+            clientFiscalMetaLabel.setManaged(false);
+        }
+        updateArcaUiState();
     }
 
     private void filterPosClients(String query) {
@@ -180,7 +225,8 @@ public class PosView extends HBox {
         }
         List<Client> matches = allClients.stream()
                 .filter(c -> c.getNombre().toLowerCase().contains(q)
-                        || (c.getTelefono() != null && c.getTelefono().toLowerCase().contains(q)))
+                        || (c.getTelefono() != null && c.getTelefono().toLowerCase().contains(q))
+                        || (c.getCuit() != null && c.getCuit().toLowerCase().contains(q)))
                 .limit(8)
                 .toList();
         filteredClients.setAll(matches);
@@ -363,7 +409,26 @@ public class PosView extends HBox {
             }
         });
 
-        VBox clientSection = new VBox(5, clientHeader, selectedClientPill, clientSearchField, clientResultsList);
+        clientFiscalMetaLabel.getStyleClass().add("muted-text");
+        clientFiscalMetaLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #38BDF8;");
+        clientFiscalMetaLabel.setVisible(false);
+        clientFiscalMetaLabel.setManaged(false);
+
+        quickCuitField.setPromptText("CUIT para Factura A (Enter)");
+        quickCuitField.setStyle("-fx-min-height: 32; -fx-pref-height: 32; -fx-padding: 4 8 4 8; -fx-font-size: 12px;");
+        HBox.setHgrow(quickCuitField, Priority.ALWAYS);
+        quickCuitField.setOnAction(e -> lookupClientByCuitInArca());
+
+        lookupCuitBtn.getStyleClass().add("pos-secondary-button");
+        lookupCuitBtn.setStyle("-fx-min-height: 32; -fx-pref-height: 32; -fx-padding: 4 10 4 10; -fx-font-size: 11.5px;");
+        lookupCuitBtn.setOnAction(e -> lookupClientByCuitInArca());
+
+        quickCuitRow.getChildren().setAll(quickCuitField, lookupCuitBtn);
+        quickCuitRow.setAlignment(Pos.CENTER_LEFT);
+        quickCuitRow.setVisible(false);
+        quickCuitRow.setManaged(false);
+
+        VBox clientSection = new VBox(5, clientHeader, selectedClientPill, clientFiscalMetaLabel, clientSearchField, clientResultsList, quickCuitRow);
 
         // Discounts & Surcharges
         discountField.setPromptText("Desc.");
@@ -478,10 +543,35 @@ public class PosView extends HBox {
         methodPill.getStyleClass().add("pos-inner-card");
         methodPill.setPadding(new Insets(6, 10, 6, 10));
 
+        // ARCA quick billing toggle & threshold DNI/CUIT box
+        emitArcaCheck.setStyle("-fx-font-size: 12px; -fx-font-weight: bold;");
+        emitArcaCheck.selectedProperty().addListener((o, a, b) -> updateArcaUiState());
+
+        arcaComprobanteBadge.setStyle("-fx-background-color: #2A2442; -fx-text-fill: #C4B5FD; -fx-background-radius: 6; -fx-padding: 3 8 3 8; -fx-font-size: 11px; -fx-font-weight: bold;");
+        Region arcaSpacer = new Region();
+        HBox.setHgrow(arcaSpacer, Priority.ALWAYS);
+        arcaToggleRow.getChildren().setAll(emitArcaCheck, arcaSpacer, arcaComprobanteBadge);
+        arcaToggleRow.setAlignment(Pos.CENTER_LEFT);
+        arcaToggleRow.getStyleClass().add("pos-inner-card");
+        arcaToggleRow.setPadding(new Insets(7, 10, 7, 10));
+        arcaToggleRow.setVisible(false);
+        arcaToggleRow.setManaged(false);
+
+        Label buyerDocLbl = new Label("DNI o CUIT obligatorio (supera tope Consumidor Final):");
+        buyerDocLbl.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #FBBF24;");
+        buyerDocLbl.setWrapText(true);
+        buyerDocField.setPromptText("Ingresá DNI (8 dígitos) o CUIT (11 dígitos)");
+        buyerDocField.setStyle("-fx-min-height: 32; -fx-pref-height: 32; -fx-padding: 4 8 4 8; -fx-font-size: 12px;");
+        buyerDocBox.getStyleClass().add("pos-inner-card");
+        buyerDocBox.setPadding(new Insets(8, 10, 8, 10));
+        buyerDocBox.getChildren().setAll(buyerDocLbl, buyerDocField);
+        buyerDocBox.setVisible(false);
+        buyerDocBox.setManaged(false);
+
         // Process sale button
         HBox procContent = new HBox(8,
                 GlyphFactory.create("\uE8C3", 14, "#FFFFFF"),
-                new Label("Procesar Venta (F2)"));
+                processSaleBtnLabel);
         procContent.setAlignment(Pos.CENTER);
         processSaleBtn.setGraphic(procContent);
         processSaleBtn.getStyleClass().add("primary-button");
@@ -511,6 +601,8 @@ public class PosView extends HBox {
                 pmGrid,
                 cashChangeBox,
                 methodPill,
+                arcaToggleRow,
+                buyerDocBox,
                 processSaleBtn,
                 mixedPayBtn,
                 clearBtn
@@ -748,6 +840,21 @@ public class PosView extends HBox {
         Client chosenClient = selectedClient;
         List<CartItem> itemsSnapshot = new ArrayList<>(cartItems);
 
+        boolean shouldBillArca = arcaConfig != null
+                && arcaConfig.isConfiguredForBilling()
+                && emitArcaCheck.isSelected();
+        String manualDoc = buyerDocField.getText() != null ? buyerDocField.getText().trim() : "";
+
+        if (shouldBillArca
+                && controller.getServices().getArcaBillingService().requiresBuyerIdentification(arcaConfig, total, chosenClient)
+                && manualDoc.replaceAll("[^0-9]", "").length() < 7) {
+            controller.setStatus("Supera el tope de Consumidor Final. Ingresá DNI o CUIT del comprador antes de facturar.");
+            buyerDocBox.setVisible(true);
+            buyerDocBox.setManaged(true);
+            buyerDocField.requestFocus();
+            return;
+        }
+
         SaleConfirmationRequest request = new SaleConfirmationRequest(
                 itemsSnapshot,
                 payments,
@@ -762,25 +869,58 @@ public class PosView extends HBox {
 
         try {
             SaleConfirmationResult result = controller.getServices().getVentaService().confirmSale(request);
-            prepareLastTicket(result, request);
+            Venta saleSnapshot = buildSaleSnapshot(result, request);
+            List<VentaDetalle> detallesSnapshot = buildDetallesSnapshot(request);
+            prepareLastTicket(saleSnapshot, detallesSnapshot, request.payments(), chosenClient, null);
 
             cartItems.clear();
             discountField.clear();
             surchargeField.clear();
             cashPaidField.clear();
+            buyerDocField.clear();
+            quickCuitField.clear();
             selectPaymentMethod(PaymentMethod.EFECTIVO.getValue());
             setSelectedClient(new Client(0, "Consumidor Final"));
             refreshCartUi();
             controller.refreshCajaTotal();
             controller.notifyDataChanged();
-            controller.setStatus("Venta " + result.invoiceNumber() + " confirmada (" + CurrencyFormatter.format(total) + ").");
             focusSearchField();
+
+            if (shouldBillArca) {
+                controller.setStatus("Venta " + result.invoiceNumber() + " guardada. Solicitando CAE a ARCA...");
+                ArcaConfig cfgSnapshot = this.arcaConfig;
+                AsyncRunner.run(
+                        () -> controller.getServices().getArcaBillingService().billSale(saleSnapshot, chosenClient, manualDoc),
+                        (ArcaFiscalOutcome outcome) -> {
+                            Image qr = null;
+                            if (outcome.isAutorizada()) {
+                                String qrUrl = controller.getServices().getArcaBillingService()
+                                        .getQrService().buildQrUrl(cfgSnapshot, saleSnapshot);
+                                qr = controller.getServices().getArcaBillingService()
+                                        .getQrService().generateQrImage(qrUrl, 180);
+                                controller.setStatus(saleSnapshot.getComprobanteTipoLabel() + " "
+                                        + saleSnapshot.getComprobanteNumeroFormatted()
+                                        + " aprobada | CAE: " + outcome.cae());
+                            } else {
+                                controller.setStatus(outcome.mensaje());
+                            }
+                            prepareLastTicket(saleSnapshot, detallesSnapshot, request.payments(), chosenClient, qr);
+                            controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
+                        },
+                        ex -> {
+                            controller.setStatus("Venta guardada. Error ARCA: " + ex.getMessage());
+                            controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
+                        }
+                );
+            } else {
+                controller.setStatus("Venta " + result.invoiceNumber() + " confirmada (" + CurrencyFormatter.format(total) + ").");
+            }
         } catch (Exception ex) {
             controller.setStatus("No se pudo confirmar la venta: " + ex.getMessage());
         }
     }
 
-    private void prepareLastTicket(SaleConfirmationResult result, SaleConfirmationRequest req) {
+    private Venta buildSaleSnapshot(SaleConfirmationResult result, SaleConfirmationRequest req) {
         Venta venta = new Venta();
         venta.setId(result.ventaId());
         venta.setInvoiceNumber(result.invoiceNumber());
@@ -792,7 +932,10 @@ public class PosView extends HBox {
         venta.setRecargo(req.recargo());
         venta.setTotal(req.total());
         venta.setEstado("Completada");
+        return venta;
+    }
 
+    private List<VentaDetalle> buildDetallesSnapshot(SaleConfirmationRequest req) {
         List<VentaDetalle> detalles = new ArrayList<>();
         for (CartItem ci : req.cartItems()) {
             VentaDetalle d = new VentaDetalle();
@@ -802,10 +945,20 @@ public class PosView extends HBox {
             d.setSubtotal(ci.getLineTotal());
             detalles.add(d);
         }
+        return detalles;
+    }
 
-        lastTicketText = controller.getServices().getTicketService().formatSaleTicket(venta, detalles, req.payments());
-        lastTicketInvoice = result.invoiceNumber();
-        lastTicketPhone = req.client() != null ? req.client().getTelefono() : "";
+    private void prepareLastTicket(
+            Venta venta,
+            List<VentaDetalle> detalles,
+            List<PaymentEntry> payments,
+            Client chosenClient,
+            Image qrImage) {
+        lastTicketText = controller.getServices().getTicketService()
+                .formatSaleTicket(venta, detalles, payments, arcaConfig);
+        lastTicketInvoice = venta.hasCae() ? venta.getComprobanteNumeroFormatted() : venta.getInvoiceNumber();
+        lastTicketPhone = chosenClient != null ? chosenClient.getTelefono() : "";
+        lastTicketQrImage = qrImage;
         lastTicketBtn.setDisable(false);
     }
 
@@ -814,8 +967,48 @@ public class PosView extends HBox {
             return;
         }
         TicketPreviewDialog dialog = new TicketPreviewDialog(
-                controller, lastTicketText, "ticket_" + lastTicketInvoice + ".txt", lastTicketPhone);
+                controller, lastTicketText, "ticket_" + lastTicketInvoice + ".txt", lastTicketPhone, lastTicketQrImage);
         controller.showModal(dialog, true);
+    }
+
+    private void lookupClientByCuitInArca() {
+        String rawCuit = quickCuitField.getText();
+        if (rawCuit == null || rawCuit.isBlank()) {
+            controller.setStatus("Ingresá un CUIT de 11 dígitos para consultar en ARCA.");
+            return;
+        }
+        lookupCuitBtn.setDisable(true);
+        controller.setStatus("Consultando Padrón ARCA para CUIT " + rawCuit.trim() + "...");
+        AsyncRunner.run(
+                () -> controller.getServices().getArcaBillingService().lookupAndCacheClientByCuit(rawCuit, false),
+                client -> {
+                    lookupCuitBtn.setDisable(false);
+                    quickCuitField.clear();
+                    reloadClients();
+                    setSelectedClient(client);
+                    controller.setStatus("Cliente autocompletado: " + client.getNombre()
+                            + " (" + client.getCondicionIvaLabel() + ").");
+                },
+                ex -> {
+                    lookupCuitBtn.setDisable(false);
+                    controller.setStatus("Padrón ARCA: " + ex.getMessage());
+                }
+        );
+    }
+
+    private void updateArcaUiState() {
+        boolean active = arcaConfig != null && arcaConfig.isConfiguredForBilling();
+        boolean willBill = active && emitArcaCheck.isSelected();
+        processSaleBtnLabel.setText(willBill ? "Cobrar / Facturar (F2)" : "Procesar Venta (F2)");
+        if (active) {
+            String expected = controller.getServices().getArcaBillingService()
+                    .getExpectedComprobanteLabel(arcaConfig, selectedClient);
+            arcaComprobanteBadge.setText(expected);
+        }
+        boolean needsDoc = willBill && controller.getServices().getArcaBillingService()
+                .requiresBuyerIdentification(arcaConfig, computeFinalTotal(), selectedClient);
+        buyerDocBox.setVisible(needsDoc);
+        buyerDocBox.setManaged(needsDoc);
     }
 
     private void clearCart() {
@@ -941,6 +1134,7 @@ public class PosView extends HBox {
         processSaleBtn.setDisable(empty);
         mixedPayBtn.setDisable(empty);
         updateChangeCalculation();
+        updateArcaUiState();
     }
 
     private void updateChangeCalculation() {

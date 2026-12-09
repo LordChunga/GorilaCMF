@@ -11,6 +11,9 @@ public class Client {
     private int id;
     private String nombre = "";
     private String telefono = "";
+    private String cuit = "";
+    private int condicionIvaId = 5;
+    private String domicilioFiscal = "";
     private LocalDateTime fechaRegistro;
     private int totalCompras;
     private BigDecimal deudaTotal = BigDecimal.ZERO;
@@ -45,6 +48,34 @@ public class Client {
 
     public void setTelefono(String telefono) {
         this.telefono = telefono != null ? telefono : "";
+    }
+
+    public String getCuit() {
+        return cuit;
+    }
+
+    public void setCuit(String cuit) {
+        this.cuit = cuit != null ? cuit.trim() : "";
+    }
+
+    public int getCondicionIvaId() {
+        return condicionIvaId > 0 ? condicionIvaId : 5;
+    }
+
+    public void setCondicionIvaId(int condicionIvaId) {
+        this.condicionIvaId = condicionIvaId > 0 ? condicionIvaId : 5;
+    }
+
+    public String getDomicilioFiscal() {
+        return domicilioFiscal;
+    }
+
+    public void setDomicilioFiscal(String domicilioFiscal) {
+        this.domicilioFiscal = domicilioFiscal != null ? domicilioFiscal.trim() : "";
+    }
+
+    public String getCondicionIvaLabel() {
+        return ArcaCondicionIvaReceptor.fromId(getCondicionIvaId()).getDisplayName();
     }
 
     public LocalDateTime getFechaRegistro() {

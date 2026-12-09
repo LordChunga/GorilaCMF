@@ -16,11 +16,13 @@ public class SaleActionsMenuCell extends TableCell<Venta, Void> {
     private final Button menuButton;
     private final ContextMenu contextMenu;
     private final MenuItem confirmTransfer;
+    private final MenuItem retryArca;
     private final MenuItem cancelSale;
     private final MenuItem deleteSale;
 
     public SaleActionsMenuCell(
             Consumer<Venta> onAcceptTransfer,
+            Consumer<Venta> onRetryArca,
             Consumer<Venta> onCancelSale,
             Consumer<Venta> onDeleteSale) {
         this.menuButton = new Button("\u22EE");
@@ -33,6 +35,14 @@ public class SaleActionsMenuCell extends TableCell<Venta, Void> {
             Venta v = getCurrentVenta();
             if (v != null) {
                 onAcceptTransfer.accept(v);
+            }
+        });
+
+        this.retryArca = new MenuItem("Reintentar Factura ARCA");
+        this.retryArca.setOnAction(e -> {
+            Venta v = getCurrentVenta();
+            if (v != null && onRetryArca != null) {
+                onRetryArca.accept(v);
             }
         });
 
@@ -73,12 +83,17 @@ public class SaleActionsMenuCell extends TableCell<Venta, Void> {
             contextMenu.getItems().add(confirmTransfer);
         }
 
+        if (!isCancelled && v.isPendingCae()) {
+            contextMenu.getItems().add(retryArca);
+        }
+
         if (!isCancelled) {
             if (!contextMenu.getItems().isEmpty()) {
                 contextMenu.getItems().add(new SeparatorMenuItem());
             }
+            cancelSale.setText(v.hasCae() ? "Anular Venta (Emitir Nota de Crédito)" : "Cancelar Venta");
             contextMenu.getItems().add(cancelSale);
-        } else {
+        } else if (!v.hasCae()) {
             contextMenu.getItems().add(deleteSale);
         }
 

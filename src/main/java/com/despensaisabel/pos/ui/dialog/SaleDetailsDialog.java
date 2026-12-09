@@ -1,5 +1,6 @@
 package com.despensaisabel.pos.ui.dialog;
 
+import com.despensaisabel.pos.model.ArcaConfig;
 import com.despensaisabel.pos.model.PaymentEntry;
 import com.despensaisabel.pos.model.Venta;
 import com.despensaisabel.pos.model.VentaDetalle;
@@ -16,6 +17,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.image.Image;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -34,9 +36,9 @@ public class SaleDetailsDialog extends VBox {
             List<PaymentEntry> pagos,
             Runnable onClose) {
         getStyleClass().add("modal-card");
-        setPrefWidth(560);
-        setMaxWidth(560);
-        setMaxHeight(540);
+        setPrefWidth(580);
+        setMaxWidth(580);
+        setMaxHeight(580);
         setSpacing(12);
         setPadding(new Insets(20));
 
@@ -52,13 +54,32 @@ public class SaleDetailsDialog extends VBox {
                 .collect(Collectors.joining(" | "))
                 : venta.getMetodoPago();
 
-        Label meta = new Label("Cliente: " + venta.getCliente() + "  •  " + venta.getFechaFormatted() + "\nPagos: " + pagosSummary);
+        StringBuilder metaText = new StringBuilder();
+        metaText.append("Cliente: ").append(venta.getCliente()).append("  •  ").append(venta.getFechaFormatted());
+        metaText.append("\nPagos: ").append(pagosSummary);
+        if (venta.hasCae()) {
+            metaText.append("\nARCA: ").append(venta.getComprobanteTipoLabel()).append(" ")
+                    .append(venta.getComprobanteNumeroFormatted())
+                    .append("  •  CAE: ").append(venta.getCae())
+                    .append(" (Vto: ").append(venta.getCaeVto()).append(")");
+            if (venta.isAnuladaConNc()) {
+                metaText.append("\nNota de Crédito: ").append(String.format("%04d-%08d", venta.getPtoVta(), venta.getNcNro()))
+                        .append("  •  CAE NC: ").append(venta.getNcCae());
+            }
+        } else if (venta.isPendingCae()) {
+            metaText.append("\nARCA: ").append(venta.getFiscalDisplayLabel());
+            if (!venta.getArcaError().isBlank()) {
+                metaText.append(" — ").append(venta.getArcaError());
+            }
+        }
+
+        Label meta = new Label(metaText.toString());
         meta.getStyleClass().add("muted-text");
         meta.setStyle("-fx-font-size: 12px;");
         meta.setWrapText(true);
 
         TableView<VentaDetalle> table = new TableView<>(FXCollections.observableArrayList(detalles));
-        table.setPrefHeight(250);
+        table.setPrefHeight(240);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setPlaceholder(new Label("Sin ítems registrados."));
 
@@ -92,12 +113,18 @@ public class SaleDetailsDialog extends VBox {
         totalsLbl.getStyleClass().add("total-text");
         totalsLbl.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
 
-        Button ticketBtn = new Button("Imprimir / WhatsApp");
+        Button ticketBtn = new Button(venta.hasCae() ? "Ver Ticket + QR ARCA" : "Imprimir / WhatsApp");
         ticketBtn.getStyleClass().add("rounded-button");
         ticketBtn.setOnAction(e -> {
-            String ticket = controller.getServices().getTicketService().formatSaleTicket(venta, detalles, pagos);
+            ArcaConfig arcaCfg = controller.getServices().getArcaBillingService().getConfig();
+            String ticket = controller.getServices().getTicketService().formatSaleTicket(venta, detalles, pagos, arcaCfg);
+            Image qr = null;
+            if (venta.hasCae()) {
+                String qrUrl = controller.getServices().getArcaBillingService().getQrService().buildQrUrl(arcaCfg, venta);
+                qr = controller.getServices().getArcaBillingService().getQrService().generateQrImage(qrUrl, 180);
+            }
             TicketPreviewDialog preview = new TicketPreviewDialog(
-                    controller, ticket, "ticket_" + venta.getInvoiceNumber() + ".txt", "");
+                    controller, ticket, "ticket_" + venta.getInvoiceNumber() + ".txt", "", qr);
             controller.showModal(preview, true);
         });
 

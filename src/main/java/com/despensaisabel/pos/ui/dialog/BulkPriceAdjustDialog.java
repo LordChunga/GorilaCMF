@@ -1,5 +1,6 @@
 package com.despensaisabel.pos.ui.dialog;
 
+import com.despensaisabel.pos.model.Brand;
 import com.despensaisabel.pos.model.Category;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
@@ -24,11 +25,11 @@ public class BulkPriceAdjustDialog extends VBox {
 
     public BulkPriceAdjustDialog(AppStateController controller, Runnable onApplied) {
         getStyleClass().add("modal-card");
-        setPrefWidth(440);
-        setMaxWidth(440);
+        setPrefWidth(460);
+        setMaxWidth(460);
         setMaxHeight(USE_PREF_SIZE);
         setSpacing(10);
-        setPadding(new Insets(24));
+        setPadding(new Insets(22));
 
         Label title = new Label("Ajuste Masivo de Precios");
         title.getStyleClass().add("modal-title");
@@ -48,9 +49,35 @@ public class BulkPriceAdjustDialog extends VBox {
         } catch (Exception ignored) {
         }
 
+        List<Brand> brands = new ArrayList<>();
+        brands.add(new Brand(0, "Todas las marcas"));
+        try {
+            brands.addAll(controller.getServices().getBrandService().getAllBrands());
+        } catch (Exception ignored) {
+        }
+
         ComboBox<Category> categoryCombo = new ComboBox<>(FXCollections.observableArrayList(cats));
         categoryCombo.setValue(cats.get(0));
         categoryCombo.setMaxWidth(Double.MAX_VALUE);
+
+        ComboBox<Brand> brandCombo = new ComboBox<>(FXCollections.observableArrayList(brands));
+        brandCombo.setValue(brands.get(0));
+        brandCombo.setMaxWidth(Double.MAX_VALUE);
+
+        Label affectedPreview = new Label("");
+        affectedPreview.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #38BDF8;");
+
+        Runnable refreshAffectedCount = () -> {
+            Category selCat = categoryCombo.getValue();
+            Brand selBrand = brandCombo.getValue();
+            Integer catId = (selCat != null && selCat.getId() > 0) ? selCat.getId() : null;
+            Integer brandId = (selBrand != null && selBrand.getId() > 0) ? selBrand.getId() : null;
+            int count = controller.getServices().getProductService().countForBulkAdjust(catId, brandId);
+            affectedPreview.setText("Productos alcanzados por el filtro: " + count);
+        };
+        categoryCombo.valueProperty().addListener((o, a, b) -> refreshAffectedCount.run());
+        brandCombo.valueProperty().addListener((o, a, b) -> refreshAffectedCount.run());
+        refreshAffectedCount.run();
 
         TextField percentField = new TextField("10");
         percentField.setPromptText("Ej. 10 para +10%, -5 para -5%");
@@ -64,7 +91,7 @@ public class BulkPriceAdjustDialog extends VBox {
         roundingCombo.setMaxWidth(Double.MAX_VALUE);
 
         TextField motivoField = new TextField();
-        motivoField.setPromptText("Motivo (ej. Actualización de lista proveedor)");
+        motivoField.setPromptText("Motivo (ej. Nueva lista de precios Coca-Cola)");
 
         Button cancelBtn = new Button("Cancelar");
         cancelBtn.getStyleClass().add("rounded-button");
@@ -80,9 +107,14 @@ public class BulkPriceAdjustDialog extends VBox {
                 controller.setStatus("Ingresá un porcentaje válido distinto de 0.");
                 return;
             }
-            Category selected = categoryCombo.getValue();
-            Integer catId = (selected != null && selected.getId() > 0) ? selected.getId() : null;
-            String catLabel = selected != null ? selected.getName() : "Todas";
+            Category selectedCat = categoryCombo.getValue();
+            Integer catId = (selectedCat != null && selectedCat.getId() > 0) ? selectedCat.getId() : null;
+            String catLabel = selectedCat != null ? selectedCat.getName() : "Todas";
+
+            Brand selectedBrand = brandCombo.getValue();
+            Integer brandId = (selectedBrand != null && selectedBrand.getId() > 0) ? selectedBrand.getId() : null;
+            String brandLabel = selectedBrand != null ? selectedBrand.getName() : "Todas";
+
             int step = switch (roundingCombo.getSelectionModel().getSelectedIndex()) {
                 case 1 -> 10;
                 case 2 -> 50;
@@ -91,7 +123,7 @@ public class BulkPriceAdjustDialog extends VBox {
             };
             try {
                 int count = controller.getServices().getProductService()
-                        .bulkAdjustPrices(catId, catLabel, percent, step, motivoField.getText().trim());
+                        .bulkAdjustPrices(catId, catLabel, brandId, brandLabel, percent, step, motivoField.getText().trim());
                 controller.closeModal();
                 controller.setStatus("Ajuste aplicado a " + count + " producto(s) (" + percent + "%).");
                 onApplied.run();
@@ -103,11 +135,13 @@ public class BulkPriceAdjustDialog extends VBox {
         HBox buttons = new HBox(10, cancelBtn, applyBtn);
         HBox.setHgrow(cancelBtn, Priority.ALWAYS);
         HBox.setHgrow(applyBtn, Priority.ALWAYS);
-        VBox.setMargin(buttons, new Insets(10, 0, 0, 0));
+        VBox.setMargin(buttons, new Insets(8, 0, 0, 0));
 
         getChildren().addAll(
                 header,
                 mutedLabel("Categoría objetivo"), categoryCombo,
+                mutedLabel("Marca objetivo"), brandCombo,
+                affectedPreview,
                 mutedLabel("Porcentaje de cambio (%)"), percentField,
                 mutedLabel("Redondeo de precio de venta"), roundingCombo,
                 mutedLabel("Motivo (opcional)"), motivoField,

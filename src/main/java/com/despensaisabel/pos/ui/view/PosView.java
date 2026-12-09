@@ -23,6 +23,7 @@ import com.despensaisabel.pos.ui.dialog.WeightQuantityDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -447,6 +448,7 @@ public class PosView extends HBox {
         discountTypeCombo.valueProperty().addListener((o, a, b) -> refreshTotalsOnly());
         surchargeField.textProperty().addListener((o, a, b) -> refreshTotalsOnly());
         surchargeTypeCombo.valueProperty().addListener((o, a, b) -> refreshTotalsOnly());
+        NumericFieldHelper.enableAutoSelect(discountField, surchargeField, cashPaidField);
 
         HBox discRow = new HBox(4, discountField, discountTypeCombo);
         HBox.setHgrow(discountField, Priority.ALWAYS);

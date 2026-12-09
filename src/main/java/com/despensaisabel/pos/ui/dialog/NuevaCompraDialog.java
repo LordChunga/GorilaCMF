@@ -9,7 +9,9 @@ import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.cell.RemovePurchaseItemCell;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -122,15 +124,18 @@ public class NuevaCompraDialog extends VBox {
         addCartBtn.setDisable(true);
         addCartBtn.setOnAction(e -> addToPurchaseCart());
 
+        NumericFieldHelper.enableAutoSelect(costField, quantityField, newSalePriceField);
+
         formBox.getChildren().addAll(
+                FormLabelFactory.requiredLegend(),
                 mutedLabel("Proveedor"), supplierCombo,
                 suggestedBox,
                 mutedLabel("Método de pago de la compra"), paymentMethodCombo,
                 paymentImpactLabel,
                 mutedLabel("Buscar producto"), searchField,
-                mutedLabel("Producto"), productCombo,
-                mutedLabel("Costo por unidad"), costField,
-                mutedLabel("Cantidad (admite decimales ej. 2.5)"), quantityField,
+                FormLabelFactory.required("Producto"), productCombo,
+                FormLabelFactory.required("Costo por unidad"), costField,
+                FormLabelFactory.required("Cantidad (admite decimales ej. 2.5)"), quantityField,
                 modifySaleCheck,
                 newSalePriceBox,
                 addCartBtn

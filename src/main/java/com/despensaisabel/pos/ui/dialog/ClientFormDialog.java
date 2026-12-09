@@ -4,6 +4,7 @@ import com.despensaisabel.pos.model.ArcaCondicionIvaReceptor;
 import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -39,8 +40,7 @@ public class ClientFormDialog extends VBox {
 
         HBox cuitRow = new HBox(8, cuitField, padronBtn);
 
-        Label nameLabel = new Label("Nombre / Razón Social");
-        nameLabel.getStyleClass().add("muted-text");
+        HBox nameLabel = FormLabelFactory.required("Nombre / Razón Social");
         TextField nameField = new TextField(clientToEdit != null ? clientToEdit.getNombre() : "");
 
         Label phoneLabel = new Label("Teléfono / Contacto");
@@ -147,6 +147,7 @@ public class ClientFormDialog extends VBox {
 
         getChildren().addAll(
                 title,
+                FormLabelFactory.requiredLegend(),
                 cuitLabel, cuitRow,
                 nameLabel, nameField,
                 phoneLabel, phoneField,

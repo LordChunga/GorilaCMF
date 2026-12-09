@@ -3,6 +3,8 @@ package com.despensaisabel.pos.ui.dialog;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.UnitType;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -32,11 +34,11 @@ public class WeightQuantityDialog extends VBox {
         title.getStyleClass().add("modal-title");
 
         UnitType unitType = UnitType.fromLabel(product.getUnitType());
-        Label unitLabel = new Label(unitType.getDialogQuantityLabel());
-        unitLabel.getStyleClass().add("muted-text");
+        HBox unitLabel = FormLabelFactory.required(unitType.getDialogQuantityLabel());
 
         TextField qtyField = new TextField();
         qtyField.setStyle("-fx-font-size: 18px;");
+        NumericFieldHelper.enableAutoSelect(qtyField);
 
         Button cancelBtn = new Button("Cancelar");
         cancelBtn.getStyleClass().add("rounded-button");

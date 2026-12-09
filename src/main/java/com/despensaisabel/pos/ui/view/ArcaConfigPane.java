@@ -9,6 +9,8 @@ import com.despensaisabel.pos.model.ArcaPendingInvoice;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -185,6 +187,7 @@ public class ArcaConfigPane extends VBox {
         ptoVtaField.setPromptText("Ej: 2 (habilitado en ARCA como Web Services)");
         alicuotaField.setPromptText("21");
         topeCfField.setPromptText("10000000");
+        NumericFieldHelper.enableAutoSelect(ptoVtaField, alicuotaField, topeCfField);
 
         envCombo.setMaxWidth(Double.MAX_VALUE);
         condIvaCombo.setMaxWidth(Double.MAX_VALUE);
@@ -272,7 +275,7 @@ public class ArcaConfigPane extends VBox {
         HBox actionRow = new HBox(10, saveBtn, testBtn);
         actionRow.setAlignment(Pos.CENTER_LEFT);
 
-        card.getChildren().addAll(title, togglesBox, grid, certFields, feedbackLabel, testResultLabel, actionRow);
+        card.getChildren().addAll(title, FormLabelFactory.requiredLegend(), togglesBox, grid, certFields, feedbackLabel, testResultLabel, actionRow);
         return card;
     }
 
@@ -325,15 +328,21 @@ public class ArcaConfigPane extends VBox {
     }
 
     private VBox buildFieldBlock(String labelText, javafx.scene.Node control, String helpText) {
-        Label lbl = new Label(labelText);
-        lbl.setStyle("-fx-font-weight: bold; -fx-font-size: 12px;");
+        javafx.scene.Node lblNode;
+        if (labelText != null && labelText.endsWith("*")) {
+            lblNode = FormLabelFactory.requiredBold(labelText.substring(0, labelText.length() - 1).trim());
+        } else {
+            Label lbl = new Label(labelText);
+            lbl.setStyle("-fx-font-weight: bold; -fx-font-size: 12px;");
+            lblNode = lbl;
+        }
 
         Label help = new Label(helpText);
         help.getStyleClass().add("muted-text");
         help.setStyle("-fx-font-size: 11px;");
         help.setWrapText(true);
 
-        return new VBox(4, lbl, control, help);
+        return new VBox(4, lblNode, control, help);
     }
 
     private void populateConfig(ArcaConfig cfg) {

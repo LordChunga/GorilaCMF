@@ -6,6 +6,7 @@ import com.despensaisabel.pos.dao.MetricasDao;
 import com.despensaisabel.pos.model.CategoryValuePoint;
 import com.despensaisabel.pos.model.DailySalesPoint;
 import com.despensaisabel.pos.model.MetricasKpis;
+import com.despensaisabel.pos.model.ProductProfitPoint;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -208,6 +209,45 @@ public class SqliteMetricasDao implements MetricasDao {
             return list;
         } catch (SQLException ex) {
             throw new DataAccessException("Error al consultar top de productos: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public List<ProductProfitPoint> getTopProfitProducts(int limit) {
+        String costExpr = "CASE WHEN d.UnitType = 'Gramo' THEN d.CostoUnitario * (d.Cantidad / 100.0) ELSE d.CostoUnitario * d.Cantidad END";
+        String sql = """
+                SELECT
+                    d.ProductoNombre,
+                    COALESCE(SUM(d.Cantidad), 0) AS CantidadTotal,
+                    COALESCE(SUM(d.Subtotal), 0) AS Ingresos,
+                    COALESCE(SUM(%s), 0) AS CostoTotal,
+                    COALESCE(SUM(d.Subtotal - (%s)), 0) AS GananciaNeta
+                FROM VentasDetalle d
+                INNER JOIN Ventas v ON v.Id = d.VentaId
+                WHERE v.Estado = 'Completada'
+                GROUP BY d.ProductoNombre
+                ORDER BY GananciaNeta DESC
+                LIMIT ?;
+                """.formatted(costExpr, costExpr);
+
+        List<ProductProfitPoint> list = new ArrayList<>();
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, Math.max(1, limit));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new ProductProfitPoint(
+                            rs.getString("ProductoNombre"),
+                            SqliteDateUtil.getDecimalQty(rs, "CantidadTotal"),
+                            SqliteDateUtil.getDecimal(rs, "Ingresos"),
+                            SqliteDateUtil.getDecimal(rs, "CostoTotal"),
+                            SqliteDateUtil.getDecimal(rs, "GananciaNeta")
+                    ));
+                }
+            }
+            return list;
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al consultar productos con más ganancia: " + ex.getMessage(), ex);
         }
     }
 }

@@ -4,7 +4,9 @@ import com.despensaisabel.pos.model.Brand;
 import com.despensaisabel.pos.model.Category;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -81,6 +83,7 @@ public class BulkPriceAdjustDialog extends VBox {
 
         TextField percentField = new TextField("10");
         percentField.setPromptText("Ej. 10 para +10%, -5 para -5%");
+        NumericFieldHelper.enableAutoSelect(percentField);
 
         ComboBox<String> roundingCombo = new ComboBox<>(FXCollections.observableArrayList(
                 "Sin redondeo (exacto)",
@@ -139,10 +142,11 @@ public class BulkPriceAdjustDialog extends VBox {
 
         getChildren().addAll(
                 header,
+                FormLabelFactory.requiredLegend(),
                 mutedLabel("Categoría objetivo"), categoryCombo,
                 mutedLabel("Marca objetivo"), brandCombo,
                 affectedPreview,
-                mutedLabel("Porcentaje de cambio (%)"), percentField,
+                FormLabelFactory.required("Porcentaje de cambio (%)"), percentField,
                 mutedLabel("Redondeo de precio de venta"), roundingCombo,
                 mutedLabel("Motivo (opcional)"), motivoField,
                 buttons

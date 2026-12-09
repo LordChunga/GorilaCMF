@@ -6,7 +6,9 @@ import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.UnitType;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -133,22 +135,35 @@ public class ProductFormDialog extends VBox {
         priceLabel.getStyleClass().add("muted-text");
         stockLabel.getStyleClass().add("muted-text");
 
+        Label priceStar = new Label("*");
+        priceStar.setStyle("-fx-text-fill: #F87171; -fx-font-weight: bold; -fx-font-size: 13px;");
+        HBox priceLabelRow = new HBox(3, priceLabel, priceStar);
+        priceLabelRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label stockStar = new Label("*");
+        stockStar.setStyle("-fx-text-fill: #F87171; -fx-font-weight: bold; -fx-font-size: 13px;");
+        HBox stockLabelRow = new HBox(3, stockLabel, stockStar);
+        stockLabelRow.setAlignment(Pos.CENTER_LEFT);
+
+        NumericFieldHelper.enableAutoSelect(costField, salePriceField, stockField, minStockField);
+
         HBox stockRow = new HBox(8,
-                new VBox(4, stockLabel, stockField),
+                new VBox(4, stockLabelRow, stockField),
                 new VBox(4, mutedLabel("Stock mínimo (alerta)"), minStockField));
         HBox.setHgrow(stockRow.getChildren().get(0), Priority.ALWAYS);
         HBox.setHgrow(stockRow.getChildren().get(1), Priority.ALWAYS);
 
         content.getChildren().addAll(
                 header,
-                mutedLabel("Código de barras"), barcodeField,
-                mutedLabel("Código interno"), internalCodeField,
-                mutedLabel("Nombre"), nameField,
+                FormLabelFactory.requiredLegend(),
+                FormLabelFactory.required("Código de barras"), barcodeField,
+                FormLabelFactory.required("Código interno (automático, editable)"), internalCodeField,
+                FormLabelFactory.required("Nombre"), nameField,
                 mutedLabel("Tipo de unidad"), unitTypeCombo,
                 mutedLabel("Costo ($)"), costField,
-                priceLabel, salePriceField,
+                priceLabelRow, salePriceField,
                 stockRow,
-                mutedLabel("Categoría *"), categoryCombo,
+                FormLabelFactory.required("Categoría"), categoryCombo,
                 mutedLabel("Nueva categoría"), newCatRow,
                 mutedLabel("Marca (opcional)"), brandCombo,
                 mutedLabel("Nueva marca"), newBrandRow,
@@ -226,7 +241,11 @@ public class ProductFormDialog extends VBox {
     private void clearForm() {
         editingProductId = 0;
         barcodeField.clear();
-        internalCodeField.clear();
+        try {
+            internalCodeField.setText(controller.getServices().getProductService().getNextInternalCode());
+        } catch (Exception ex) {
+            internalCodeField.setText("0001");
+        }
         nameField.clear();
         unitTypeCombo.setValue("Unidad");
         costField.setText("0");

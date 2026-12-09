@@ -122,6 +122,35 @@ public class SqlServerProductDao implements ProductDao {
     }
 
     @Override
+    public String getNextInternalCode() {
+        String sql = "SELECT InternalCode, Id FROM dbo.Products;";
+        int maxNum = 0;
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                int idVal = rs.getInt("Id");
+                if (idVal > maxNum) {
+                    maxNum = idVal;
+                }
+                String code = rs.getString("InternalCode");
+                if (code != null) {
+                    String trimmed = code.trim();
+                    if (trimmed.matches("\\d{1,8}")) {
+                        int parsed = Integer.parseInt(trimmed);
+                        if (parsed > maxNum) {
+                            maxNum = parsed;
+                        }
+                    }
+                }
+            }
+            return String.format("%04d", maxNum + 1);
+        } catch (SQLException ex) {
+            return "0001";
+        }
+    }
+
+    @Override
     public void save(Product product) {
         if (product.getId() == 0) {
             String insertSql = """

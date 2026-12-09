@@ -14,6 +14,8 @@ public interface ProductDao {
 
     Optional<Product> findByCode(String code);
 
+    String getNextInternalCode();
+
     void save(Product product);
 
     void deleteById(int productId);

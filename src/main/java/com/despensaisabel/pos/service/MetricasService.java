@@ -4,6 +4,7 @@ import com.despensaisabel.pos.dao.MetricasDao;
 import com.despensaisabel.pos.model.CategoryValuePoint;
 import com.despensaisabel.pos.model.DailySalesPoint;
 import com.despensaisabel.pos.model.MetricasKpis;
+import com.despensaisabel.pos.model.ProductProfitPoint;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -46,5 +47,9 @@ public class MetricasService {
 
     public List<CategoryValuePoint> getTopProducts(int limit) {
         return metricasDao.getTopProducts(limit);
+    }
+
+    public List<ProductProfitPoint> getTopProfitProducts(int limit) {
+        return metricasDao.getTopProfitProducts(limit);
     }
 }

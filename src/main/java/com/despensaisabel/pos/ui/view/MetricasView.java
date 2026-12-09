@@ -3,6 +3,7 @@ package com.despensaisabel.pos.ui.view;
 import com.despensaisabel.pos.model.CategoryValuePoint;
 import com.despensaisabel.pos.model.DailySalesPoint;
 import com.despensaisabel.pos.model.PaymentEntry;
+import com.despensaisabel.pos.model.ProductProfitPoint;
 import com.despensaisabel.pos.model.SalesFilter;
 import com.despensaisabel.pos.model.Venta;
 import com.despensaisabel.pos.model.VentaDetalle;
@@ -431,7 +432,8 @@ public class MetricasView extends VBox {
                     List<DailySalesPoint> daily = controller.getServices().getMetricasService().getDailySalesLastDays(14);
                     List<CategoryValuePoint> byMethod = controller.getServices().getMetricasService().getSalesByPaymentMethod();
                     List<CategoryValuePoint> top = controller.getServices().getMetricasService().getTopProducts(8);
-                    return List.of(daily, byMethod, top);
+                    List<ProductProfitPoint> topProfit = controller.getServices().getMetricasService().getTopProfitProducts(10);
+                    return List.of(daily, byMethod, top, topProfit);
                 },
                 bundle -> {
                     @SuppressWarnings("unchecked")
@@ -440,7 +442,9 @@ public class MetricasView extends VBox {
                     List<CategoryValuePoint> byMethod = (List<CategoryValuePoint>) bundle.get(1);
                     @SuppressWarnings("unchecked")
                     List<CategoryValuePoint> top = (List<CategoryValuePoint>) bundle.get(2);
-                    chartsPane.updateCharts(daily, byMethod, top);
+                    @SuppressWarnings("unchecked")
+                    List<ProductProfitPoint> topProfit = (List<ProductProfitPoint>) bundle.get(3);
+                    chartsPane.updateCharts(daily, byMethod, top, topProfit);
                 },
                 ex -> sectionStatusLabel.setText("Error al cargar gráficos: " + ex.getMessage())
         );

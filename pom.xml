@@ -6,7 +6,7 @@
 
     <groupId>com.despensaisabel</groupId>
     <artifactId>gorillacmf-pos</artifactId>
-    <version>2.3.0</version>
+    <version>2.4.0</version>
     <packaging>jar</packaging>
 
     <name>GorillaCMF - Punto de Venta</name>
@@ -25,6 +25,7 @@
         <slf4j.version>2.0.16</slf4j.version>
         <bouncycastle.version>1.79</bouncycastle.version>
         <zxing.version>3.5.3</zxing.version>
+        <jna.version>5.15.0</jna.version>
     </properties>
 
     <dependencies>
@@ -102,6 +103,13 @@
             <groupId>com.google.zxing</groupId>
             <artifactId>core</artifactId>
             <version>${zxing.version}</version>
+        </dependency>
+
+        <!-- Native Windows DWM dark title bar support -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>${jna.version}</version>
         </dependency>
 
         <!-- Unit testing -->

@@ -1,10 +1,13 @@
 package com.despensaisabel.pos.ui.dialog;
 
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
@@ -27,8 +30,7 @@ public class CajaInicialDialog extends VBox {
         desc.getStyleClass().add("muted-text");
         desc.setWrapText(true);
 
-        Label fieldLabel = new Label("Monto Inicial ($)");
-        fieldLabel.getStyleClass().add("muted-text");
+        HBox fieldLabel = FormLabelFactory.required("Monto Inicial ($)");
         VBox.setMargin(fieldLabel, new Insets(8, 0, 0, 0));
 
         TextField amountField = new TextField();
@@ -36,6 +38,7 @@ public class CajaInicialDialog extends VBox {
         if (currentInitial != null) {
             amountField.setText(currentInitial.toPlainString());
         }
+        NumericFieldHelper.enableAutoSelect(amountField);
 
         Button saveBtn = new Button("Guardar Caja");
         saveBtn.getStyleClass().add("primary-button");

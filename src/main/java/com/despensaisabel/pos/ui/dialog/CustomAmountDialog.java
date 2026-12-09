@@ -1,6 +1,8 @@
 package com.despensaisabel.pos.ui.dialog;
 
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.FormLabelFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -25,15 +27,15 @@ public class CustomAmountDialog extends VBox {
         Label title = new Label("Agregar producto manual");
         title.getStyleClass().add("modal-title");
 
-        Label nameLabel = new Label("Nombre / Descripción");
-        nameLabel.getStyleClass().add("muted-text");
+        HBox nameLabel = FormLabelFactory.required("Nombre / Descripción");
         TextField nameField = new TextField("Varios");
         nameField.setStyle("-fx-font-size: 16px;");
+        NumericFieldHelper.enableAutoSelect(nameField);
 
-        Label priceLabel = new Label("Monto ($)");
-        priceLabel.getStyleClass().add("muted-text");
+        HBox priceLabel = FormLabelFactory.required("Monto ($)");
         TextField priceField = new TextField();
         priceField.setStyle("-fx-font-size: 18px;");
+        NumericFieldHelper.enableAutoSelect(priceField);
 
         Button cancelBtn = new Button("Cancelar");
         cancelBtn.getStyleClass().add("rounded-button");

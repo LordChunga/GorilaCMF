@@ -2,6 +2,7 @@ package com.despensaisabel.pos.ui;
 
 import com.despensaisabel.pos.config.AppPaths;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.WindowsDarkTitleBar;
 import com.despensaisabel.pos.ui.view.MainLayoutView;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -58,6 +59,7 @@ public class PosApplication extends Application {
         }
 
         stage.show();
+        WindowsDarkTitleBar.apply(stage);
 
         initializeDatabaseAsync(services, root);
     }

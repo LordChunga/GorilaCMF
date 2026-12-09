@@ -38,7 +38,14 @@ public class ProductService {
         return productDao.findByCode(code.trim());
     }
 
+    public String getNextInternalCode() {
+        return productDao.getNextInternalCode();
+    }
+
     public void saveProduct(Product product) {
+        if (product != null && product.getId() == 0 && product.getInternalCode().isBlank()) {
+            product.setInternalCode(productDao.getNextInternalCode());
+        }
         validateProduct(product);
         boolean isUpdate = product.getId() > 0;
         productDao.save(product);

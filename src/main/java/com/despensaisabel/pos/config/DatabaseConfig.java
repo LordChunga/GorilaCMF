@@ -43,8 +43,8 @@ public class DatabaseConfig {
     public DatabaseConfig() {
         this.properties = loadProperties();
         this.dbType = readSetting(properties, "DB_TYPE", "db.type", "sqlite").toLowerCase();
-        this.appVersion = readSetting(properties, "APP_VERSION", "app.version", "2.3.0");
-        this.githubRepo = readSetting(properties, "GITHUB_REPO", "github.repo", "");
+        this.appVersion = readSetting(properties, "APP_VERSION", "app.version", "2.4.0");
+        this.githubRepo = readSetting(properties, "GITHUB_REPO", "github.repo", "LordChunga/GorilaCMF");
 
         this.host = readSetting(properties, "DB_HOST", "db.host", "localhost");
         this.instance = readSetting(properties, "DB_INSTANCE", "db.instance", "SQLEXPRESS");

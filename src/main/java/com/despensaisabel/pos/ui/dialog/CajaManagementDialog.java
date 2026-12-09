@@ -9,6 +9,7 @@ import com.despensaisabel.pos.ui.cell.CajaMovimientoTipoCell;
 import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -122,6 +123,8 @@ public class CajaManagementDialog extends VBox {
         TextField montoField = new TextField();
         montoField.setPromptText("Monto ($)");
         montoField.setPrefWidth(120);
+        NumericFieldHelper.enableAutoSelect(montoField);
+        NumericFieldHelper.enableAutoSelect(contadoField);
 
         Button addBtn = new Button("+ Registrar");
         addBtn.getStyleClass().add("primary-button");

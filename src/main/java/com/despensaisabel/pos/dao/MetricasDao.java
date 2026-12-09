@@ -3,6 +3,7 @@ package com.despensaisabel.pos.dao;
 import com.despensaisabel.pos.model.CategoryValuePoint;
 import com.despensaisabel.pos.model.DailySalesPoint;
 import com.despensaisabel.pos.model.MetricasKpis;
+import com.despensaisabel.pos.model.ProductProfitPoint;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,4 +24,6 @@ public interface MetricasDao {
     List<CategoryValuePoint> getSalesByPaymentMethod();
 
     List<CategoryValuePoint> getTopProducts(int limit);
+
+    List<ProductProfitPoint> getTopProfitProducts(int limit);
 }

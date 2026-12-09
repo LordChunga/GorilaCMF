@@ -4,6 +4,7 @@ import com.despensaisabel.pos.model.PaymentMethod;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
+import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -56,6 +57,7 @@ public class PaymentConfigPane extends VBox {
             TextField field = new TextField("0");
             field.setPrefWidth(110);
             field.setPromptText("0");
+            NumericFieldHelper.enableAutoSelect(field);
             percentFields.put(method.getValue(), field);
 
             Label pctLbl = new Label("%");

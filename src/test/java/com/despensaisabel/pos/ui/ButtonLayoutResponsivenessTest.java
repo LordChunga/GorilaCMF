@@ -85,6 +85,11 @@ class ButtonLayoutResponsivenessTest {
                             if (!btn.isVisible() || !btn.isManaged()) {
                                 continue;
                             }
+                            if (btn.getHeight() > 64.0) {
+                                violations.add(String.format(
+                                        "[%.0fx%.0f tab=%d] Button '%s' unexpectedly tall: height=%.1f",
+                                        w, h, tabIdx, btn.getText(), btn.getHeight()));
+                            }
                             String text = btn.getText();
                             if (text == null || text.isBlank()) {
                                 continue;

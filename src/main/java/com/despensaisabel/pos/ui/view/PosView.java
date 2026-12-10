@@ -581,7 +581,6 @@ public class PosView extends HBox {
         buyerDocBox.setManaged(false);
 
         // Process sale button
-        UiButtonHelper.enableWrapping(processSaleBtnLabel);
         HBox procContent = new HBox(8,
                 GlyphFactory.create("\uE8C3", 14, "#FFFFFF"),
                 processSaleBtnLabel);
@@ -589,7 +588,7 @@ public class PosView extends HBox {
         processSaleBtn.setGraphic(procContent);
         processSaleBtn.getStyleClass().add("primary-button");
         processSaleBtn.setMaxWidth(Double.MAX_VALUE);
-        processSaleBtn.setMinHeight(44);
+        processSaleBtn.setPrefHeight(46);
         processSaleBtn.setOnAction(e -> confirmSingleMethodSale());
 
         // Mixed payment button

@@ -4,7 +4,9 @@
 ; ============================================================================
 
 #define MyAppName "GorillaCMF"
-#define MyAppVersion "2.4.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "2.4.1"
+#endif
 #define MyAppPublisher "GorillaCMF"
 #define MyAppExeName "GorillaCMF.exe"
 

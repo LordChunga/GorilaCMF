@@ -16,6 +16,7 @@ import com.despensaisabel.pos.ui.dialog.SaleDetailsDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -30,6 +31,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -92,17 +94,18 @@ public class MetricasView extends VBox {
         title.getStyleClass().add("page-title");
         Label subtitle = new Label("Resumen de ventas, ingresos, gastos en compras y tendencias del negocio.");
         subtitle.getStyleClass().add("muted-text");
+        subtitle.setWrapText(true);
         VBox titleBox = new VBox(4, title, subtitle);
-
-        Region headerSpacer = new Region();
-        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+        titleBox.setMinWidth(180);
+        HBox.setHgrow(titleBox, Priority.ALWAYS);
 
         Button refreshBtn = new Button("\u21BB Actualizar");
         refreshBtn.getStyleClass().add("primary-button");
+        UiButtonHelper.noTruncate(refreshBtn);
         refreshBtn.setOnAction(e -> refresh());
 
-        HBox header = new HBox(10, titleBox, headerSpacer, refreshBtn);
-        header.setAlignment(Pos.TOP_LEFT);
+        HBox header = new HBox(10, titleBox, refreshBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         // 5 KPI Cards (incluye Gastos en Compras)
         HBox kpiRow = new HBox(12,
@@ -123,6 +126,7 @@ public class MetricasView extends VBox {
 
         salesTabBtn.getStyleClass().add("subtab-button");
         chartsTabBtn.getStyleClass().add("subtab-button");
+        UiButtonHelper.preventTruncation(salesTabBtn, chartsTabBtn);
 
         salesTabBtn.setOnAction(e -> selectSubTab(0, salesPane));
         chartsTabBtn.setOnAction(e -> {
@@ -134,8 +138,10 @@ public class MetricasView extends VBox {
         HBox.setHgrow(tabSpacer, Priority.ALWAYS);
         filteredTotalLabel.getStyleClass().add("total-text");
         filteredTotalLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold;");
+        filteredTotalLabel.setMinWidth(Region.USE_PREF_SIZE);
 
-        HBox subTabBar = new HBox(8, salesTabBtn, chartsTabBtn, tabSpacer, filteredTotalLabel);
+        FlowPane tabButtons = UiButtonHelper.createActionBar(8, 6, salesTabBtn, chartsTabBtn);
+        HBox subTabBar = new HBox(8, tabButtons, tabSpacer, filteredTotalLabel);
         subTabBar.setAlignment(Pos.CENTER_LEFT);
 
         VBox.setVgrow(subTabContent, Priority.ALWAYS);
@@ -191,7 +197,7 @@ public class MetricasView extends VBox {
 
         Button clearFiltersBtn = new Button("Limpiar");
         clearFiltersBtn.getStyleClass().add("pos-secondary-button");
-        clearFiltersBtn.setStyle("-fx-padding: 5 10 5 10; -fx-font-size: 12px;");
+        clearFiltersBtn.setStyle("-fx-padding: 5 10 5 10; -fx-min-height: 30; -fx-font-size: 12px;");
         clearFiltersBtn.setOnAction(e -> {
             searchField.clear();
             fromDatePicker.setValue(null);
@@ -203,7 +209,7 @@ public class MetricasView extends VBox {
 
         Button exportCsvBtn = new Button("Exportar CSV");
         exportCsvBtn.getStyleClass().add("pos-secondary-button");
-        exportCsvBtn.setStyle("-fx-padding: 5 10 5 10; -fx-font-size: 12px;");
+        exportCsvBtn.setStyle("-fx-padding: 5 10 5 10; -fx-min-height: 30; -fx-font-size: 12px;");
         exportCsvBtn.setOnAction(e -> exportFilteredSalesCsv());
 
         fromDatePicker.valueProperty().addListener((o, a, b) -> refreshSalesTable());
@@ -219,10 +225,10 @@ public class MetricasView extends VBox {
         HBox.setHgrow(searchField, Priority.ALWAYS);
         searchField.textProperty().addListener((o, a, b) -> refreshSalesTable());
         searchBar.getChildren().addAll(searchIcon, searchField);
-        HBox.setHgrow(searchBar, Priority.ALWAYS);
 
-        HBox filtersRow = new HBox(8, searchBar, fromDatePicker, toDatePicker, methodFilterCombo, statusFilterCombo, clearFiltersBtn, exportCsvBtn);
-        filtersRow.setAlignment(Pos.CENTER_LEFT);
+        FlowPane filterControls = UiButtonHelper.createActionBar(
+                8, 6, fromDatePicker, toDatePicker, methodFilterCombo, statusFilterCombo, clearFiltersBtn, exportCsvBtn);
+        VBox filtersRow = new VBox(8, searchBar, filterControls);
 
         sectionStatusLabel.getStyleClass().add("muted-text");
         sectionStatusLabel.setStyle("-fx-font-size: 11px;");
@@ -353,6 +359,7 @@ public class MetricasView extends VBox {
 
         TableColumn<Venta, Void> detailCol = new TableColumn<>("Ticket");
         detailCol.setPrefWidth(68);
+        detailCol.setMinWidth(58);
         detailCol.setCellFactory(col -> new SaleDetailButtonCell(this::showSaleDetails));
 
         TableColumn<Venta, String> estadoCol = new TableColumn<>("Estado");
@@ -362,6 +369,7 @@ public class MetricasView extends VBox {
 
         TableColumn<Venta, Void> actionsCol = new TableColumn<>("");
         actionsCol.setPrefWidth(48);
+        actionsCol.setMinWidth(44);
         actionsCol.setCellFactory(col -> new SaleActionsMenuCell(
                 this::acceptTransfer,
                 this::retryArcaInvoice,

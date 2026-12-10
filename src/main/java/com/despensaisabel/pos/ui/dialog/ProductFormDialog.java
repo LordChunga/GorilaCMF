@@ -9,6 +9,7 @@ import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -88,6 +89,7 @@ public class ProductFormDialog extends VBox {
         newCategoryField.setPromptText("Ej: Bebidas, Golosinas...");
         Button addCatBtn = new Button("+ Categoría");
         addCatBtn.getStyleClass().add("rounded-button");
+        UiButtonHelper.noTruncate(addCatBtn);
         addCatBtn.setDisable(true);
         newCategoryField.textProperty().addListener((obs, o, n) ->
                 addCatBtn.setDisable(n == null || n.isBlank()));
@@ -102,6 +104,7 @@ public class ProductFormDialog extends VBox {
         newBrandField.setPromptText("Ej: Coca-Cola, Arcor, Bagley...");
         Button addBrandBtn = new Button("+ Marca");
         addBrandBtn.getStyleClass().add("rounded-button");
+        UiButtonHelper.noTruncate(addBrandBtn);
         addBrandBtn.setDisable(true);
         newBrandField.textProperty().addListener((obs, o, n) ->
                 addBrandBtn.setDisable(n == null || n.isBlank()));
@@ -125,6 +128,8 @@ public class ProductFormDialog extends VBox {
         deleteBtn.getStyleClass().add("rounded-button");
         deleteBtn.setMaxWidth(Double.MAX_VALUE);
         deleteBtn.setOnAction(e -> deleteProduct());
+
+        UiButtonHelper.preventTruncation(newBtn, saveBtn, deleteBtn);
 
         HBox footerButtons = new HBox(9, newBtn, saveBtn, deleteBtn);
         HBox.setHgrow(newBtn, Priority.ALWAYS);

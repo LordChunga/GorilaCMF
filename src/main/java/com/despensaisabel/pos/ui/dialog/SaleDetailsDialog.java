@@ -8,6 +8,7 @@ import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -136,6 +137,7 @@ public class SaleDetailsDialog extends VBox {
         closeBtn.setPrefWidth(100);
         closeBtn.setOnAction(e -> onClose.run());
 
+        UiButtonHelper.preventTruncation(ticketBtn, closeBtn);
         HBox footer = new HBox(10, ticketBtn, spacer, closeBtn);
         footer.setAlignment(Pos.CENTER_LEFT);
 

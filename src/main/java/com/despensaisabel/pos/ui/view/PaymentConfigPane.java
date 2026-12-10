@@ -5,11 +5,13 @@ import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -52,7 +54,7 @@ public class PaymentConfigPane extends VBox {
 
             Label methodLbl = new Label(method.getButtonText() + " (" + method.getValue() + ")");
             methodLbl.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
-            methodLbl.setMinWidth(260);
+            methodLbl.setMinWidth(220);
 
             TextField field = new TextField("0");
             field.setPrefWidth(110);
@@ -87,8 +89,7 @@ public class PaymentConfigPane extends VBox {
         saveBtn.getStyleClass().add("primary-button");
         saveBtn.setOnAction(e -> saveAll());
 
-        HBox actions = new HBox(10, resetBtn, saveBtn);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        FlowPane actions = UiButtonHelper.createActionBar(10, 8, resetBtn, saveBtn);
 
         card.getChildren().addAll(title, desc, grid, feedbackLabel, actions);
         VBox.setVgrow(card, Priority.NEVER);

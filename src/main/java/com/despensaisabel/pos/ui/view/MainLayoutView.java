@@ -55,7 +55,7 @@ public class MainLayoutView extends StackPane {
         this.controller.setOnDataChanged(this::refreshSharedViews);
 
         this.contentContainer = new StackPane(posView);
-        this.contentContainer.setPadding(new Insets(24));
+        this.contentContainer.setPadding(new Insets(18));
 
         BorderPane mainShell = new BorderPane();
         mainShell.setLeft(sidebarView);

@@ -3,6 +3,7 @@ package com.despensaisabel.pos.ui.dialog;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import com.despensaisabel.pos.ui.util.TicketPrinter;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -11,6 +12,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -127,7 +129,7 @@ public class TicketPreviewDialog extends VBox {
         closeBtn.getStyleClass().add("rounded-button");
         closeBtn.setOnAction(e -> controller.closeModal());
 
-        HBox actions = new HBox(8, printBtn, saveBtn, waBtn, closeBtn);
+        FlowPane actions = UiButtonHelper.createActionBar(8, 8, printBtn, saveBtn, waBtn, closeBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         getChildren().addAll(header, body, phoneField, actions);

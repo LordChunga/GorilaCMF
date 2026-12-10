@@ -1,11 +1,12 @@
 package com.despensaisabel.pos.ui.view;
 
 import com.despensaisabel.pos.ui.AppStateController;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -30,6 +31,7 @@ public class AjustesView extends VBox {
         title.getStyleClass().add("page-title");
         Label subtitle = new Label("Facturación electrónica ARCA, intereses automáticos, auditoría, copias de seguridad y actualizaciones.");
         subtitle.getStyleClass().add("muted-text");
+        subtitle.setWrapText(true);
         VBox header = new VBox(4, title, subtitle);
 
         this.arcaConfigPane = new ArcaConfigPane(controller);
@@ -59,7 +61,7 @@ public class AjustesView extends VBox {
             appUpdatePane.refresh();
         });
 
-        HBox subTabs = new HBox(8, arcaTabBtn, interestsTabBtn, auditTabBtn, updateTabBtn);
+        FlowPane subTabs = UiButtonHelper.createActionBar(8, 8, arcaTabBtn, interestsTabBtn, auditTabBtn, updateTabBtn);
 
         VBox panel = new VBox(14, subTabs, contentHost);
         panel.getStyleClass().add("panel");

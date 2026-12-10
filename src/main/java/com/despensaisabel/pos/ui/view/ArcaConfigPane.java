@@ -11,6 +11,7 @@ import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -27,6 +28,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -102,6 +104,8 @@ public class ArcaConfigPane extends VBox {
 
         Label title = new Label("Guía Paso a Paso — ¿Qué tenés que hacer una sola vez en ARCA?");
         title.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+        title.setWrapText(true);
+        HBox.setHgrow(title, Priority.ALWAYS);
 
         Label intro = new Label("La conexión es 100% gratuita y directa con los Web Services SOAP oficiales de ARCA (sin intermediarios pagos). Una vez configurado, el kiosquero solo cobra con un clic y GorillaCMF renueva los permisos cada 12 horas en segundo plano.");
         intro.getStyleClass().add("muted-text");
@@ -123,10 +127,11 @@ public class ArcaConfigPane extends VBox {
 
         Button openFolderBtn = new Button("Abrir carpeta de certificados");
         openFolderBtn.getStyleClass().add("pos-secondary-button");
-        openFolderBtn.setStyle("-fx-font-size: 12px; -fx-padding: 6 12 6 12;");
+        openFolderBtn.setStyle("-fx-font-size: 12px; -fx-padding: 6 12 6 12; -fx-min-height: 32;");
+        UiButtonHelper.noTruncate(openFolderBtn);
         openFolderBtn.setOnAction(e -> openArcaFolder());
 
-        HBox headerRow = new HBox(10, title, createSpacer(), openFolderBtn);
+        HBox headerRow = new HBox(10, title, openFolderBtn);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         card.getChildren().addAll(headerRow, intro, steps);
@@ -219,29 +224,32 @@ public class ArcaConfigPane extends VBox {
 
         Button generateCsrBtn = new Button("Generar Clave (.key) y Pedido (.csr) automáticamente");
         generateCsrBtn.getStyleClass().add("rounded-button");
+        UiButtonHelper.enableWrapping(generateCsrBtn);
         generateCsrBtn.setOnAction(e -> handleGenerateCsr());
 
         Label csrHint = new Label("¿Todavía no tenés certificado? Completá tu CUIT arriba y tocá este botón para crear el .key y el .csr listos para subir a ARCA.");
         csrHint.getStyleClass().add("muted-text");
         csrHint.setStyle("-fx-font-size: 11.5px;");
         csrHint.setWrapText(true);
-        HBox csrRow = new HBox(12, generateCsrBtn, csrHint);
-        csrRow.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(csrHint, Priority.ALWAYS);
+        VBox csrRow = new VBox(6, generateCsrBtn, csrHint);
 
         certPathField.setPromptText("Seleccioná tu certificado .crt descargado de ARCA (o un archivo .p12 / .pfx)");
         HBox.setHgrow(certPathField, Priority.ALWAYS);
         Button browseCertBtn = new Button("Seleccionar .crt / .p12");
         browseCertBtn.getStyleClass().add("pos-secondary-button");
+        UiButtonHelper.noTruncate(browseCertBtn);
         browseCertBtn.setOnAction(e -> pickCertificateFile());
         HBox certPickerRow = new HBox(8, certPathField, browseCertBtn);
+        certPickerRow.setAlignment(Pos.CENTER_LEFT);
 
         keyPathField.setPromptText("Seleccioná tu clave privada .key (se completa sola al generar CSR; dejar vacío si usás .p12)");
         HBox.setHgrow(keyPathField, Priority.ALWAYS);
         Button browseKeyBtn = new Button("Seleccionar .key");
         browseKeyBtn.getStyleClass().add("pos-secondary-button");
+        UiButtonHelper.noTruncate(browseKeyBtn);
         browseKeyBtn.setOnAction(e -> pickPrivateKeyFile());
         HBox keyPickerRow = new HBox(8, keyPathField, browseKeyBtn);
+        keyPickerRow.setAlignment(Pos.CENTER_LEFT);
 
         certPasswordField.setPromptText("Opcional: solo si tu archivo .p12 o .key tiene contraseña");
 
@@ -272,8 +280,7 @@ public class ArcaConfigPane extends VBox {
         testBtn.getStyleClass().add("rounded-button");
         testBtn.setOnAction(e -> handleTestConnection());
 
-        HBox actionRow = new HBox(10, saveBtn, testBtn);
-        actionRow.setAlignment(Pos.CENTER_LEFT);
+        FlowPane actionRow = UiButtonHelper.createActionBar(10, 8, saveBtn, testBtn);
 
         card.getChildren().addAll(title, FormLabelFactory.requiredLegend(), togglesBox, grid, certFields, feedbackLabel, testResultLabel, actionRow);
         return card;
@@ -285,6 +292,8 @@ public class ArcaConfigPane extends VBox {
         card.setPadding(new Insets(16, 18, 16, 18));
 
         pendingHeaderLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+        pendingHeaderLabel.setWrapText(true);
+        HBox.setHgrow(pendingHeaderLabel, Priority.ALWAYS);
         Label desc = new Label("Si se cae internet o ARCA no responde al momento de cobrar, GorillaCMF guarda la venta localmente, emite un ticket provisorio y reintenta automáticamente cada 3 minutos hasta obtener el CAE.");
         desc.getStyleClass().add("muted-text");
         desc.setStyle("-fx-font-size: 11.5px;");
@@ -292,9 +301,10 @@ public class ArcaConfigPane extends VBox {
 
         Button retryBtn = new Button("Reintentar Pendientes Ahora");
         retryBtn.getStyleClass().add("pos-secondary-button");
+        UiButtonHelper.noTruncate(retryBtn);
         retryBtn.setOnAction(e -> handleRetryPendingQueue());
 
-        HBox topRow = new HBox(10, pendingHeaderLabel, createSpacer(), retryBtn);
+        HBox topRow = new HBox(10, pendingHeaderLabel, retryBtn);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
         TableView<ArcaPendingInvoice> table = new TableView<>(pendingItems);

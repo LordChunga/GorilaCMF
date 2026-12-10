@@ -2,6 +2,7 @@ package com.despensaisabel.pos.ui.cell;
 
 import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.TableCell;
@@ -21,6 +22,7 @@ public class ClientActionsCell extends TableCell<Client, Void> {
         Button accountBtn = new Button("Ver Cuenta");
         accountBtn.getStyleClass().add("primary-button");
         accountBtn.setStyle("-fx-padding: 4 10 4 10; -fx-min-height: 30; -fx-font-size: 12px;");
+        UiButtonHelper.noTruncate(accountBtn);
         accountBtn.setOnAction(e -> {
             Client c = getCurrentClient();
             if (c != null) {

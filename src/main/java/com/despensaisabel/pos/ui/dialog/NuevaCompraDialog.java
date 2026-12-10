@@ -12,6 +12,7 @@ import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -196,13 +197,13 @@ public class NuevaCompraDialog extends VBox {
 
         Button cancelBtn = new Button("Cancelar");
         cancelBtn.getStyleClass().add("rounded-button");
-        cancelBtn.setPrefWidth(110);
         cancelBtn.setOnAction(e -> controller.closeModal());
 
         confirmBtn.getStyleClass().add("primary-button");
-        confirmBtn.setPrefWidth(160);
         confirmBtn.setDisable(true);
         confirmBtn.setOnAction(e -> confirmPurchase());
+
+        UiButtonHelper.preventTruncation(cancelBtn, confirmBtn);
 
         HBox footer = new HBox(10, cancelBtn, confirmBtn);
         footer.setAlignment(Pos.CENTER_RIGHT);

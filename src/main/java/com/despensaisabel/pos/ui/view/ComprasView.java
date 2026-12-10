@@ -9,6 +9,7 @@ import com.despensaisabel.pos.ui.dialog.NuevaCompraDialog;
 import com.despensaisabel.pos.ui.dialog.PurchaseDetailsDialog;
 import com.despensaisabel.pos.ui.dialog.SuppliersDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -40,10 +41,10 @@ public class ComprasView extends VBox {
         title.getStyleClass().add("page-title");
         Label sub = new Label("Registro de reposición de mercadería, proveedores y compras realizadas.");
         sub.getStyleClass().add("muted-text");
+        sub.setWrapText(true);
         VBox titleBox = new VBox(4, title, sub);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        titleBox.setMinWidth(180);
+        HBox.setHgrow(titleBox, Priority.ALWAYS);
 
         Button suppliersBtn = new Button("Proveedores");
         suppliersBtn.getStyleClass().add("rounded-button");
@@ -51,10 +52,11 @@ public class ComprasView extends VBox {
 
         Button newPurchaseBtn = new Button("Nueva Compra");
         newPurchaseBtn.getStyleClass().add("primary-button");
-        newPurchaseBtn.setPadding(new Insets(10, 20, 10, 20));
         newPurchaseBtn.setOnAction(e -> openNuevaCompraDialog());
 
-        HBox header = new HBox(10, titleBox, spacer, suppliersBtn, newPurchaseBtn);
+        UiButtonHelper.preventTruncation(suppliersBtn, newPurchaseBtn);
+
+        HBox header = new HBox(10, titleBox, suppliersBtn, newPurchaseBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
         VBox panel = new VBox();

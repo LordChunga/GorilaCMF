@@ -6,6 +6,7 @@ import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -135,6 +136,7 @@ public class BulkPriceAdjustDialog extends VBox {
             }
         });
 
+        UiButtonHelper.preventTruncation(cancelBtn, applyBtn);
         HBox buttons = new HBox(10, cancelBtn, applyBtn);
         HBox.setHgrow(cancelBtn, Priority.ALWAYS);
         HBox.setHgrow(applyBtn, Priority.ALWAYS);

@@ -69,6 +69,7 @@ public class HeldSalesDialog extends VBox {
 
         TableColumn<HeldSale, Void> actionCol = new TableColumn<>("Acciones");
         actionCol.setPrefWidth(185);
+        actionCol.setMinWidth(180);
         actionCol.setCellFactory(col -> new HeldSaleActionsCell(
                 sale -> {
                     items.remove(sale);

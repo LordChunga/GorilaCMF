@@ -4,11 +4,13 @@ import com.despensaisabel.pos.config.AppPaths;
 import com.despensaisabel.pos.model.UpdateInfo;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -51,6 +53,7 @@ public class AppUpdatePane extends VBox {
 
         Button openDataDirBtn = new Button("Abrir Carpeta de Datos");
         openDataDirBtn.getStyleClass().add("rounded-button");
+        UiButtonHelper.noTruncate(openDataDirBtn);
         openDataDirBtn.setOnAction(e -> openAppDataFolder());
 
         infoCard.getChildren().addAll(appTitle, engineLbl, dataPathLbl, openDataDirBtn);
@@ -69,7 +72,6 @@ public class AppUpdatePane extends VBox {
         updDesc.setStyle("-fx-font-size: 12px;");
 
         repoField.setPromptText("Ej. tu-usuario/GorillaCMF");
-        HBox.setHgrow(repoField, Priority.ALWAYS);
 
         Button saveRepoBtn = new Button("Guardar Repo");
         saveRepoBtn.getStyleClass().add("rounded-button");
@@ -87,13 +89,14 @@ public class AppUpdatePane extends VBox {
             checkNow();
         });
 
-        HBox repoRow = new HBox(8, repoField, saveRepoBtn, checkBtn);
-        repoRow.setAlignment(Pos.CENTER_LEFT);
+        FlowPane repoActions = UiButtonHelper.createActionBar(8, 8, saveRepoBtn, checkBtn);
+        VBox repoRow = new VBox(8, repoField, repoActions);
 
         statusLbl.setWrapText(true);
         statusLbl.setStyle("-fx-font-size: 12px; -fx-text-fill: #B6B6C3;");
 
         downloadBtn.getStyleClass().add("primary-button");
+        UiButtonHelper.noTruncate(downloadBtn);
         downloadBtn.setVisible(false);
         downloadBtn.setManaged(false);
         downloadBtn.setOnAction(e -> {

@@ -4,6 +4,7 @@ import com.despensaisabel.pos.model.AuditLog;
 import com.despensaisabel.pos.ui.AppStateController;
 import com.despensaisabel.pos.ui.dialog.RestoreBackupConfirmDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -13,6 +14,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -72,18 +74,18 @@ public class AuditAndBackupPane extends VBox {
         openFolderBtn.getStyleClass().add("pos-secondary-button");
         openFolderBtn.setOnAction(e -> openBackupFolder());
 
-        HBox backupBtns = new HBox(10, quickBackupBtn, customBackupBtn, restoreBackupBtn, openFolderBtn);
-        backupBtns.setAlignment(Pos.CENTER_LEFT);
+        FlowPane backupBtns = UiButtonHelper.createActionBar(8, 8, quickBackupBtn, customBackupBtn, restoreBackupBtn, openFolderBtn);
         backupCard.getChildren().addAll(backupTitle, backupPathLabel, backupBtns, backupFeedbackLabel);
 
         Label auditTitle = new Label("Registro de Auditoría (Últimas 150 acciones)");
         auditTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        auditTitle.setWrapText(true);
+        HBox.setHgrow(auditTitle, Priority.ALWAYS);
         Button refreshBtn = new Button("Actualizar Log");
         refreshBtn.getStyleClass().add("rounded-button");
+        UiButtonHelper.noTruncate(refreshBtn);
         refreshBtn.setOnAction(e -> refresh());
-        HBox auditHeader = new HBox(10, auditTitle, spacer, refreshBtn);
+        HBox auditHeader = new HBox(10, auditTitle, refreshBtn);
         auditHeader.setAlignment(Pos.CENTER_LEFT);
 
         TableView<AuditLog> table = new TableView<>(auditLogs);

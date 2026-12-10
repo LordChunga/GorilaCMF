@@ -1,0 +1,99 @@
+name: Build & Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME
+            $ver = $tag.TrimStart('v', 'V')
+          } else {
+            [xml]$pom = Get-Content pom.xml
+            $ver = $pom.project.version
+            $tag = "v$ver"
+          }
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Building GorillaCMF version $ver (tag: $tag)"
+
+      - name: Build JAR and copy runtime dependencies
+        shell: pwsh
+        run: |
+          mvn clean package dependency:copy-dependencies `
+            -DoutputDirectory=target/libs `
+            -DincludeScope=runtime `
+            -DargLine="-Dprism.order=sw"
+
+      - name: Build Windows app-image with jpackage
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path target/jpackage-input | Out-Null
+          $mainJarFile = Get-ChildItem target/gorillacmf-pos-*.jar | Select-Object -First 1
+          if (-not $mainJarFile) {
+            throw "Main JAR not found in target/"
+          }
+          Copy-Item $mainJarFile.FullName target/jpackage-input/
+          Copy-Item target/libs/*.jar target/jpackage-input/
+
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+          jpackage `
+            --type app-image `
+            --name GorillaCMF `
+            --app-version $version `
+            --input target/jpackage-input `
+            --main-jar $mainJarFile.Name `
+            --main-class com.despensaisabel.pos.ui.Launcher `
+            --icon installer/gorillacmf.ico `
+            --dest dist
+
+      - name: Build Windows installer with Inno Setup
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $isccPath = $defaultIscc
+            } else {
+              choco install innosetup -y
+              $isccPath = $defaultIscc
+            }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          & $isccPath "/DMyAppVersion=$version" installer/GorillaCMF.iss
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: GorillaCMF ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: dist/installer/GorillaCMF_Setup_*.exe

@@ -1,6 +1,7 @@
 package com.despensaisabel.pos.ui.cell;
 
 import com.despensaisabel.pos.model.HeldSale;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.TableCell;
@@ -32,6 +33,8 @@ public class HeldSaleActionsCell extends TableCell<HeldSale, Void> {
                 onDiscard.accept(sale);
             }
         });
+
+        UiButtonHelper.preventTruncation(resumeBtn, discardBtn);
 
         this.box = new HBox(6, resumeBtn, discardBtn);
         this.box.setAlignment(Pos.CENTER);

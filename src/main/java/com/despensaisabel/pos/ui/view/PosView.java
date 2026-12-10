@@ -24,6 +24,7 @@ import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -43,6 +44,8 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -258,6 +261,7 @@ public class PosView extends HBox {
         Label searchSub = new Label("Escaneá código o escribí nombre • Atajos: F2 Cobrar | F4 Manual | F6 Vaciar | F8 Precio | F9 Pausar");
         searchSub.getStyleClass().add("muted-text");
         searchSub.setStyle("-fx-font-size: 11px;");
+        searchSub.setWrapText(true);
 
         HBox searchInputBox = new HBox(8);
         searchInputBox.getStyleClass().add("search-box-container");
@@ -266,7 +270,6 @@ public class PosView extends HBox {
         searchField.getStyleClass().add("transparent-input");
         HBox.setHgrow(searchField, Priority.ALWAYS);
         searchInputBox.getChildren().addAll(searchIcon, searchField);
-        HBox.setHgrow(searchInputBox, Priority.ALWAYS);
 
         Button priceBtn = new Button("$ Consultar Precio (F8)");
         priceBtn.getStyleClass().add("pos-secondary-button");
@@ -276,9 +279,9 @@ public class PosView extends HBox {
         customBtn.getStyleClass().add("pos-secondary-button");
         customBtn.setOnAction(e -> openCustomAmountModal());
 
-        HBox searchBarRow = new HBox(8, searchInputBox, priceBtn, customBtn);
-        searchBarRow.setAlignment(Pos.CENTER_LEFT);
-        VBox.setMargin(searchBarRow, new Insets(4, 0, 0, 0));
+        FlowPane quickActionsBar = UiButtonHelper.createActionBar(8, 6, priceBtn, customBtn);
+        VBox searchControls = new VBox(8, searchInputBox, quickActionsBar);
+        VBox.setMargin(searchControls, new Insets(4, 0, 0, 0));
 
         resultsTable.setMaxHeight(200);
         resultsTable.setPrefHeight(180);
@@ -307,6 +310,7 @@ public class PosView extends HBox {
 
         TableColumn<Product, Void> actionCol = new TableColumn<>("");
         actionCol.setPrefWidth(95);
+        actionCol.setMinWidth(90);
         actionCol.setCellFactory(col -> new AddProductButtonCell(this::addProductToCart));
 
         resultsTable.getColumns().addAll(List.of(idCol, nameCol, codeCol, barcodeCol, stockCol, actionCol));
@@ -322,7 +326,7 @@ public class PosView extends HBox {
             }
         });
 
-        searchCard.getChildren().addAll(searchTitle, searchSub, searchBarRow, resultsTable);
+        searchCard.getChildren().addAll(searchTitle, searchSub, searchControls, resultsTable);
 
         // Cart panel
         VBox cartCard = new VBox(8);
@@ -334,27 +338,25 @@ public class PosView extends HBox {
         cartTitle.getStyleClass().add("section-title");
         cartTopTotalLabel.getStyleClass().add("muted-text");
         cartTopTotalLabel.setStyle("-fx-font-size: 12px;");
-        VBox cartTitleBox = new VBox(2, cartTitle, cartTopTotalLabel);
-
-        Region cartSpacer = new Region();
-        HBox.setHgrow(cartSpacer, Priority.ALWAYS);
+        HBox cartTitleRow = new HBox(10, cartTitle, cartTopTotalLabel);
+        cartTitleRow.setAlignment(Pos.BASELINE_LEFT);
 
         Button pauseBtn = new Button("Pausar (F9)");
         pauseBtn.getStyleClass().add("pos-secondary-button");
-        pauseBtn.setStyle("-fx-padding: 6 10 6 10; -fx-font-size: 12px;");
+        pauseBtn.setStyle("-fx-padding: 5 10 5 10; -fx-min-height: 30; -fx-font-size: 12px;");
         pauseBtn.setOnAction(e -> pauseCurrentSale());
 
         heldListBtn.getStyleClass().add("pos-secondary-button");
-        heldListBtn.setStyle("-fx-padding: 6 10 6 10; -fx-font-size: 12px;");
+        heldListBtn.setStyle("-fx-padding: 5 10 5 10; -fx-min-height: 30; -fx-font-size: 12px;");
         heldListBtn.setOnAction(e -> openHeldSalesModal());
 
         lastTicketBtn.getStyleClass().add("pos-secondary-button");
-        lastTicketBtn.setStyle("-fx-padding: 6 10 6 10; -fx-font-size: 12px;");
+        lastTicketBtn.setStyle("-fx-padding: 5 10 5 10; -fx-min-height: 30; -fx-font-size: 12px;");
         lastTicketBtn.setDisable(true);
         lastTicketBtn.setOnAction(e -> showLastTicket());
 
-        HBox cartHeader = new HBox(8, cartTitleBox, cartSpacer, pauseBtn, heldListBtn, lastTicketBtn);
-        cartHeader.setAlignment(Pos.CENTER_LEFT);
+        FlowPane cartActions = UiButtonHelper.createActionBar(6, 6, pauseBtn, heldListBtn, lastTicketBtn);
+        VBox cartHeader = new VBox(6, cartTitleRow, cartActions);
 
         ScrollPane cartScroll = new ScrollPane(cartListBox);
         cartScroll.setFitToWidth(true);
@@ -422,6 +424,7 @@ public class PosView extends HBox {
 
         lookupCuitBtn.getStyleClass().add("pos-secondary-button");
         lookupCuitBtn.setStyle("-fx-min-height: 32; -fx-pref-height: 32; -fx-padding: 4 10 4 10; -fx-font-size: 11.5px;");
+        UiButtonHelper.noTruncate(lookupCuitBtn);
         lookupCuitBtn.setOnAction(e -> lookupClientByCuitInArca());
 
         quickCuitRow.getChildren().setAll(quickCuitField, lookupCuitBtn);
@@ -501,14 +504,20 @@ public class PosView extends HBox {
 
         summaryCard.getChildren().addAll(sumHeader, subRow, adjustmentsLabel, adjustmentsRow, divider, totRow);
 
-        // Payment methods 3x2 grid
+        // Payment methods 2x3 grid (wider buttons so labels never truncate)
         Label pmTitle = new Label("Método de Pago");
         pmTitle.getStyleClass().add("muted-text");
         pmTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: bold;");
 
         GridPane pmGrid = new GridPane();
-        pmGrid.setHgap(5);
-        pmGrid.setVgap(5);
+        pmGrid.setHgap(6);
+        pmGrid.setVgap(6);
+        for (int c = 0; c < 2; c++) {
+            ColumnConstraints col = new ColumnConstraints();
+            col.setPercentWidth(50);
+            col.setHgrow(Priority.ALWAYS);
+            pmGrid.getColumnConstraints().add(col);
+        }
 
         PaymentMethod[] methods = PaymentMethod.values();
         for (int i = 0; i < methods.length; i++) {
@@ -516,10 +525,11 @@ public class PosView extends HBox {
             Button btn = new Button(method.getButtonText());
             btn.getStyleClass().add("mp-button");
             btn.setMaxWidth(Double.MAX_VALUE);
+            UiButtonHelper.enableWrapping(btn);
             GridPane.setHgrow(btn, Priority.ALWAYS);
             btn.setOnAction(e -> selectPaymentMethod(method.getValue()));
             paymentButtons.put(method.getValue(), btn);
-            pmGrid.add(btn, i % 3, i / 3);
+            pmGrid.add(btn, i % 2, i / 2);
         }
 
         // Cash change calculator (visible when Efectivo is active)
@@ -571,6 +581,7 @@ public class PosView extends HBox {
         buyerDocBox.setManaged(false);
 
         // Process sale button
+        UiButtonHelper.enableWrapping(processSaleBtnLabel);
         HBox procContent = new HBox(8,
                 GlyphFactory.create("\uE8C3", 14, "#FFFFFF"),
                 processSaleBtnLabel);
@@ -578,20 +589,22 @@ public class PosView extends HBox {
         processSaleBtn.setGraphic(procContent);
         processSaleBtn.getStyleClass().add("primary-button");
         processSaleBtn.setMaxWidth(Double.MAX_VALUE);
-        processSaleBtn.setPrefHeight(46);
+        processSaleBtn.setMinHeight(44);
         processSaleBtn.setOnAction(e -> confirmSingleMethodSale());
 
         // Mixed payment button
         mixedPayBtn.getStyleClass().add("rounded-button");
         mixedPayBtn.setMaxWidth(Double.MAX_VALUE);
         mixedPayBtn.setStyle("-fx-min-height: 36; -fx-font-size: 12px;");
+        UiButtonHelper.enableWrapping(mixedPayBtn);
         mixedPayBtn.setOnAction(e -> openMixedPaymentModal());
 
         // Clear cart button
         Button clearBtn = new Button("Vaciar Carrito (F6)");
         clearBtn.getStyleClass().add("pos-secondary-button");
         clearBtn.setMaxWidth(Double.MAX_VALUE);
-        clearBtn.setPrefHeight(34);
+        clearBtn.setMinHeight(34);
+        UiButtonHelper.enableWrapping(clearBtn);
         clearBtn.setOnAction(e -> clearCart());
 
         selectPaymentMethod(PaymentMethod.EFECTIVO.getValue());

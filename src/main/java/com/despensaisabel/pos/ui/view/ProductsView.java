@@ -9,6 +9,7 @@ import com.despensaisabel.pos.ui.dialog.BulkPriceAdjustDialog;
 import com.despensaisabel.pos.ui.dialog.CatalogTaxonomyDialog;
 import com.despensaisabel.pos.ui.dialog.ProductFormDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -21,9 +22,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
@@ -53,10 +54,8 @@ public class ProductsView extends VBox {
         title.getStyleClass().add("page-title");
         Label sub = new Label("Alta, edición, categorías, marcas, alertas de stock mínimo y ajustes masivos.");
         sub.getStyleClass().add("muted-text");
+        sub.setWrapText(true);
         VBox titleBox = new VBox(4, title, sub);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button newBtn = new Button("+ Nuevo");
         newBtn.getStyleClass().add("primary-button");
@@ -89,8 +88,8 @@ public class ProductsView extends VBox {
         exportBtn.getStyleClass().add("rounded-button");
         exportBtn.setOnAction(e -> exportCsv());
 
-        HBox header = new HBox(8, titleBox, spacer, newBtn, editBtn, taxonomyBtn, bulkBtn, importBtn, exportBtn);
-        header.setAlignment(Pos.TOP_LEFT);
+        FlowPane headerActions = UiButtonHelper.createActionBar(8, 8, newBtn, editBtn, taxonomyBtn, bulkBtn, importBtn, exportBtn);
+        VBox header = new VBox(10, titleBox, headerActions);
 
         // Main panel
         VBox panel = new VBox(12);
@@ -101,7 +100,6 @@ public class ProductsView extends VBox {
         Label searchLabel = new Label("Buscar por id, nombre, categoría, marca o código");
         searchLabel.getStyleClass().add("muted-text");
         VBox searchCol = new VBox(5, searchLabel, searchField);
-        HBox.setHgrow(searchCol, Priority.ALWAYS);
 
         categoryFilterCombo.setPrefWidth(150);
         categoryFilterCombo.valueProperty().addListener((o, a, b) -> {
@@ -133,8 +131,9 @@ public class ProductsView extends VBox {
         searchBtn.getStyleClass().add("primary-button");
         searchBtn.setOnAction(e -> refreshProductsOnly());
 
-        HBox searchRow = new HBox(8, searchCol, catFilterCol, brandFilterCol, alertsBtn, searchBtn);
-        searchRow.setAlignment(Pos.BOTTOM_LEFT);
+        FlowPane filtersBar = UiButtonHelper.createActionBar(8, 8, catFilterCol, brandFilterCol, alertsBtn, searchBtn);
+        filtersBar.setAlignment(Pos.BOTTOM_LEFT);
+        VBox searchRow = new VBox(8, searchCol, filtersBar);
 
         searchField.textProperty().addListener((o, a, b) -> refreshProductsOnly());
         searchField.setOnAction(e -> refreshProductsOnly());

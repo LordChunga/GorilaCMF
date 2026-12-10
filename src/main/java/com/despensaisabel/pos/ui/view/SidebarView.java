@@ -2,6 +2,7 @@ package com.despensaisabel.pos.ui.view;
 
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -36,9 +37,9 @@ public class SidebarView extends VBox {
             Runnable onOpenUpdateUrl,
             Runnable onOpenArcaConfig) {
         getStyleClass().add("sidebar");
-        setPrefWidth(250);
-        setMinWidth(250);
-        setMaxWidth(250);
+        setPrefWidth(232);
+        setMinWidth(232);
+        setMaxWidth(232);
 
         // Brand Header with GorillaCMF Logo
         StackPane brandAvatar = buildLogoNode();
@@ -85,6 +86,7 @@ public class SidebarView extends VBox {
         updateBannerBtn.getStyleClass().add("warning-button");
         updateBannerBtn.setStyle("-fx-font-size: 11px; -fx-padding: 6 10 6 10; -fx-min-height: 30;");
         updateBannerBtn.setMaxWidth(Double.MAX_VALUE);
+        UiButtonHelper.enableWrapping(updateBannerBtn);
         updateBannerBtn.setVisible(false);
         updateBannerBtn.setManaged(false);
         updateBannerBtn.setOnAction(e -> onOpenUpdateUrl.run());
@@ -94,6 +96,7 @@ public class SidebarView extends VBox {
         arcaPendingBannerBtn.getStyleClass().add("warning-button");
         arcaPendingBannerBtn.setStyle("-fx-font-size: 11px; -fx-padding: 6 10 6 10; -fx-min-height: 30;");
         arcaPendingBannerBtn.setMaxWidth(Double.MAX_VALUE);
+        UiButtonHelper.enableWrapping(arcaPendingBannerBtn);
         arcaPendingBannerBtn.setVisible(false);
         arcaPendingBannerBtn.setManaged(false);
         arcaPendingBannerBtn.setOnAction(e -> onOpenArcaConfig.run());
@@ -134,6 +137,7 @@ public class SidebarView extends VBox {
         arqueoBtn.getStyleClass().add("pos-secondary-button");
         arqueoBtn.setStyle("-fx-font-size: 11px; -fx-padding: 6 10 6 10;");
         arqueoBtn.setMaxWidth(Double.MAX_VALUE);
+        UiButtonHelper.enableWrapping(arqueoBtn);
         arqueoBtn.setOnAction(e -> onOpenCajaManagement.run());
 
         cajaCard.getChildren().addAll(cajaHeader, cajaTotalLabel, arqueoBtn);
@@ -227,12 +231,14 @@ public class SidebarView extends VBox {
         icon.setMinWidth(22);
         Label text = new Label(labelText);
         text.setStyle("-fx-text-fill: inherit;");
+        text.setMinWidth(Region.USE_PREF_SIZE);
         HBox content = new HBox(10, icon, text);
         content.setAlignment(Pos.CENTER_LEFT);
 
         Button btn = new Button();
         btn.setGraphic(content);
         btn.setMaxWidth(Double.MAX_VALUE);
+        btn.setMinHeight(Region.USE_PREF_SIZE);
         btn.getStyleClass().add("nav-button");
         return btn;
     }

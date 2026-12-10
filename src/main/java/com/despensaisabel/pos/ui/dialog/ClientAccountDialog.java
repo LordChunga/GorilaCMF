@@ -8,6 +8,7 @@ import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.cell.PayDebtButtonCell;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -95,6 +96,7 @@ public class ClientAccountDialog extends VBox {
 
         TableColumn<Venta, Void> actionCol = new TableColumn<>("Saldar");
         actionCol.setPrefWidth(90);
+        actionCol.setMinWidth(85);
         actionCol.setCellFactory(col -> new PayDebtButtonCell(this::payFullDebt));
 
         debtTable.getColumns().addAll(List.of(fechaCol, facturaCol, totalCol, pagadoCol, saldoCol, actionCol));
@@ -109,6 +111,7 @@ public class ClientAccountDialog extends VBox {
 
         Button abonarBtn = new Button("Registrar Abono");
         abonarBtn.getStyleClass().add("primary-button");
+        UiButtonHelper.noTruncate(abonarBtn);
         abonarBtn.setOnAction(e -> registerPartialPayment());
 
         HBox partialBar = new HBox(8, partialAmountField, methodCombo, obsField, abonarBtn);

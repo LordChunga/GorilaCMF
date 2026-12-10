@@ -10,6 +10,7 @@ import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.GlyphFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -90,7 +91,7 @@ public class CajaManagementDialog extends VBox {
         arqueoTabBtn.setOnAction(e -> selectTab(1, arqueoPane));
         histTabBtn.setOnAction(e -> selectTab(2, histPane));
 
-        HBox tabs = new HBox(8, movTabBtn, arqueoTabBtn, histTabBtn);
+        javafx.scene.layout.FlowPane tabs = UiButtonHelper.createActionBar(8, 8, movTabBtn, arqueoTabBtn, histTabBtn);
         VBox.setVgrow(tabBody, Priority.ALWAYS);
 
         getChildren().addAll(header, tabs, tabBody);
@@ -128,6 +129,7 @@ public class CajaManagementDialog extends VBox {
 
         Button addBtn = new Button("+ Registrar");
         addBtn.getStyleClass().add("primary-button");
+        UiButtonHelper.noTruncate(addBtn);
         addBtn.setOnAction(e -> {
             BigDecimal monto = CurrencyFormatter.parseDecimal(montoField.getText());
             try {

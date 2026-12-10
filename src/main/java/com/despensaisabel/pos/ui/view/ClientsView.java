@@ -7,6 +7,7 @@ import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.dialog.ClientAccountDialog;
 import com.despensaisabel.pos.ui.dialog.ClientFormDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
+import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -46,10 +47,10 @@ public class ClientsView extends VBox {
         title.getStyleClass().add("page-title");
         Label subtitle = new Label("Gestiona tus clientes, cuentas corrientes y abonos parciales.");
         subtitle.getStyleClass().add("muted-text");
+        subtitle.setWrapText(true);
         VBox titleBox = new VBox(4, title, subtitle);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        titleBox.setMinWidth(180);
+        HBox.setHgrow(titleBox, Priority.ALWAYS);
 
         Button exportBtn = new Button("Exportar CSV");
         exportBtn.getStyleClass().add("rounded-button");
@@ -59,8 +60,10 @@ public class ClientsView extends VBox {
         newClientBtn.getStyleClass().add("primary-button");
         newClientBtn.setOnAction(e -> openClientForm(null));
 
-        HBox header = new HBox(10, titleBox, spacer, exportBtn, newClientBtn);
-        header.setAlignment(Pos.TOP_LEFT);
+        UiButtonHelper.preventTruncation(exportBtn, newClientBtn);
+
+        HBox header = new HBox(10, titleBox, exportBtn, newClientBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         // Search card
         VBox searchCard = new VBox(8);
@@ -110,6 +113,7 @@ public class ClientsView extends VBox {
 
         TableColumn<Client, Void> actionsCol = new TableColumn<>("Acciones");
         actionsCol.setPrefWidth(190);
+        actionsCol.setMinWidth(185);
         actionsCol.setCellFactory(col -> new ClientActionsCell(
                 this::openClientAccount,
                 this::openClientForm,

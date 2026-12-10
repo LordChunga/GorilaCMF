@@ -107,7 +107,6 @@ public class SqlServerCompraDao implements CompraDao {
                 SELECT TOP 15
                     p.Id,
                     p.Barcode,
-                    p.InternalCode,
                     p.Name,
                     p.SalePrice,
                     p.CostPrice,
@@ -126,7 +125,7 @@ public class SqlServerCompraDao implements CompraDao {
                 INNER JOIN dbo.Categories cat ON cat.Id = p.CategoryId
                 WHERE c.ProveedorId = ?
                 GROUP BY
-                    p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
+                    p.Id, p.Barcode, p.Name, p.SalePrice, p.CostPrice,
                     p.Stock, p.MinStock, p.CategoryId, cat.Name, p.UnitType
                 ORDER BY VecesComprado DESC, UltimaCompra DESC;
                 """;
@@ -139,7 +138,6 @@ public class SqlServerCompraDao implements CompraDao {
                     Product p = new Product();
                     p.setId(rs.getInt("Id"));
                     p.setBarcode(rs.getString("Barcode"));
-                    p.setInternalCode(rs.getString("InternalCode"));
                     p.setName(rs.getString("Name"));
                     p.setSalePrice(rs.getBigDecimal("SalePrice"));
                     p.setCostPrice(rs.getBigDecimal("CostPrice"));

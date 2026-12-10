@@ -1,7 +1,6 @@
 package com.despensaisabel.pos.ui.view;
 
 import com.despensaisabel.pos.model.CategoryValuePoint;
-import com.despensaisabel.pos.model.DailySalesPoint;
 import com.despensaisabel.pos.model.ProductProfitPoint;
 import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import javafx.beans.property.SimpleObjectProperty;
@@ -9,26 +8,31 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.NumberAxis;
-import javafx.scene.chart.PieChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
 import java.util.List;
 
+/**
+ * Segunda vista de Métricas (estilo dashboard de análisis — Foto 2):
+ * dos gráficos comparativos (Top Productos Más Vendidos y Top Rentabilidad) + tabla de detalle.
+ */
 public class MetricasChartsPane extends VBox {
 
-    private final BarChart<String, Number> dailyChart;
-    private final PieChart paymentPieChart;
     private final BarChart<String, Number> topProductsChart;
     private final BarChart<String, Number> topProfitChart;
     private final ObservableList<ProductProfitPoint> topProfitRows = FXCollections.observableArrayList();
@@ -37,72 +41,54 @@ public class MetricasChartsPane extends VBox {
         setSpacing(0);
         setPadding(new Insets(4, 0, 0, 0));
 
-        // 1. Daily sales BarChart (last 14 days)
-        CategoryAxis dayX = new CategoryAxis();
-        NumberAxis dayY = new NumberAxis();
-        dayY.setLabel("Ingresos ($)");
-        this.dailyChart = new BarChart<>(dayX, dayY);
-        this.dailyChart.setTitle("Ingresos Diarios (Últimos 14 días)");
-        this.dailyChart.setLegendVisible(false);
-        this.dailyChart.setAnimated(false);
-        this.dailyChart.setPrefHeight(220);
-        this.dailyChart.setMinHeight(210);
-
-        VBox topCard = new VBox(dailyChart);
-        topCard.getStyleClass().add("pos-inner-card");
-        topCard.setPadding(new Insets(10));
-
-        // 2. Middle row: PieChart payment methods + BarChart top products by revenue
-        this.paymentPieChart = new PieChart();
-        this.paymentPieChart.setTitle("Distribución por Método de Pago");
-        this.paymentPieChart.setAnimated(false);
-        this.paymentPieChart.setLabelsVisible(true);
-        this.paymentPieChart.setPrefHeight(230);
-        this.paymentPieChart.setMinHeight(220);
-
-        VBox pieCard = new VBox(paymentPieChart);
-        pieCard.getStyleClass().add("pos-inner-card");
-        pieCard.setPadding(new Insets(10));
-        HBox.setHgrow(pieCard, Priority.ALWAYS);
-
+        // 1. Top 8 Productos Más Vendidos
         CategoryAxis prodX = new CategoryAxis();
         NumberAxis prodY = new NumberAxis();
         prodY.setLabel("Total vendido ($)");
         this.topProductsChart = new BarChart<>(prodX, prodY);
-        this.topProductsChart.setTitle("Top 8 Productos Más Vendidos");
         this.topProductsChart.setLegendVisible(false);
         this.topProductsChart.setAnimated(false);
-        this.topProductsChart.setPrefHeight(230);
-        this.topProductsChart.setMinHeight(220);
+        this.topProductsChart.setPrefHeight(260);
+        this.topProductsChart.setMinHeight(230);
 
-        VBox prodCard = new VBox(topProductsChart);
-        prodCard.getStyleClass().add("pos-inner-card");
-        prodCard.setPadding(new Insets(10));
-        HBox.setHgrow(prodCard, Priority.ALWAYS);
+        VBox topProductsCard = new VBox(8,
+                buildCardHeader("Top 8 Productos Más Vendidos", "Ranking por facturación acumulada", "#5E42A6"),
+                topProductsChart);
+        topProductsCard.getStyleClass().add("metrics-card");
 
-        HBox middleRow = new HBox(14, pieCard, prodCard);
-
-        // 3. Scrollable bottom section: Top Products by Net Profit (chart + table)
-        Label profitTitle = new Label("Productos con Más Ganancia Neta");
-        profitTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        Label profitSub = new Label("Ranking histórico de productos que mayor ganancia real dejan (Ingresos menos Costo en ventas completadas).");
-        profitSub.getStyleClass().add("muted-text");
-        profitSub.setStyle("-fx-font-size: 12px;");
-        profitSub.setWrapText(true);
-
+        // 2. Top 10 Productos Más Rentables ($)
         CategoryAxis profitX = new CategoryAxis();
         NumberAxis profitY = new NumberAxis();
         profitY.setLabel("Ganancia Neta ($)");
         this.topProfitChart = new BarChart<>(profitX, profitY);
-        this.topProfitChart.setTitle("Top 10 Productos Más Rentables ($)");
         this.topProfitChart.setLegendVisible(false);
         this.topProfitChart.setAnimated(false);
-        this.topProfitChart.setPrefHeight(240);
-        this.topProfitChart.setMinHeight(220);
+        this.topProfitChart.setPrefHeight(260);
+        this.topProfitChart.setMinHeight(230);
 
+        VBox topProfitCard = new VBox(8,
+                buildCardHeader("Top 10 Productos Más Rentables", "Ganancia neta real (Ingresos - Costo)", "#00E676"),
+                topProfitChart);
+        topProfitCard.getStyleClass().add("metrics-card");
+
+        // Two-column dashboard grid (like Photo 2)
+        GridPane chartsGrid = new GridPane();
+        chartsGrid.setHgap(14);
+        chartsGrid.setVgap(14);
+        ColumnConstraints colLeft = new ColumnConstraints();
+        colLeft.setPercentWidth(50);
+        colLeft.setHgrow(Priority.ALWAYS);
+        ColumnConstraints colRight = new ColumnConstraints();
+        colRight.setPercentWidth(50);
+        colRight.setHgrow(Priority.ALWAYS);
+        chartsGrid.getColumnConstraints().addAll(colLeft, colRight);
+        chartsGrid.add(topProductsCard, 0, 0);
+        chartsGrid.add(topProfitCard, 1, 0);
+
+        // 3. Profitability detail table
         TableView<ProductProfitPoint> profitTable = new TableView<>(topProfitRows);
-        profitTable.setPrefHeight(260);
-        profitTable.setMinHeight(220);
+        profitTable.setPrefHeight(280);
+        profitTable.setMinHeight(230);
         profitTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         profitTable.setPlaceholder(new Label("Aún no hay ventas completadas con costo registrado para calcular ganancias."));
 
@@ -134,11 +120,13 @@ public class MetricasChartsPane extends VBox {
 
         profitTable.getColumns().addAll(List.of(nameCol, qtyCol, revCol, costCol, profitCol, marginCol));
 
-        VBox profitCard = new VBox(10, profitTitle, profitSub, topProfitChart, profitTable);
-        profitCard.getStyleClass().add("pos-inner-card");
-        profitCard.setPadding(new Insets(14));
+        VBox tableCard = new VBox(10,
+                buildCardHeader("Detalle de Ganancia Neta por Producto",
+                        "Desglose histórico de ingresos, costos y margen real en ventas completadas", "#38BDF8"),
+                profitTable);
+        tableCard.getStyleClass().add("metrics-card");
 
-        VBox scrollContent = new VBox(14, topCard, middleRow, profitCard);
+        VBox scrollContent = new VBox(14, chartsGrid, tableCard);
         scrollContent.setPadding(new Insets(0, 6, 12, 0));
 
         ScrollPane scrollPane = new ScrollPane(scrollContent);
@@ -149,29 +137,15 @@ public class MetricasChartsPane extends VBox {
         getChildren().add(scrollPane);
     }
 
-    public void updateCharts(
-            List<DailySalesPoint> dailyPoints,
-            List<CategoryValuePoint> paymentPoints,
+    public void updateSecondaryCharts(
             List<CategoryValuePoint> topProducts,
             List<ProductProfitPoint> topProfitProducts) {
-        XYChart.Series<String, Number> dailySeries = new XYChart.Series<>();
-        for (DailySalesPoint p : dailyPoints) {
-            dailySeries.getData().add(new XYChart.Data<>(p.label(), p.total().doubleValue()));
-        }
-        dailyChart.getData().setAll(List.of(dailySeries));
-
-        ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
-        for (CategoryValuePoint p : paymentPoints) {
-            if (p.value().signum() > 0) {
-                pieData.add(new PieChart.Data(p.label(), p.value().doubleValue()));
-            }
-        }
-        paymentPieChart.setData(pieData);
-
         XYChart.Series<String, Number> prodSeries = new XYChart.Series<>();
-        for (CategoryValuePoint p : topProducts) {
-            String shortName = p.label().length() > 14 ? p.label().substring(0, 13) + "…" : p.label();
-            prodSeries.getData().add(new XYChart.Data<>(shortName, p.value().doubleValue()));
+        if (topProducts != null) {
+            for (CategoryValuePoint p : topProducts) {
+                String shortName = p.label().length() > 14 ? p.label().substring(0, 13) + "…" : p.label();
+                prodSeries.getData().add(new XYChart.Data<>(shortName, p.value().doubleValue()));
+            }
         }
         topProductsChart.getData().setAll(List.of(prodSeries));
 
@@ -188,5 +162,26 @@ public class MetricasChartsPane extends VBox {
             topProfitRows.clear();
         }
         topProfitChart.getData().setAll(List.of(profitSeries));
+    }
+
+    private HBox buildCardHeader(String titleText, String subtitleText, String accentColor) {
+        Region bar = new Region();
+        bar.setMinSize(4, 18);
+        bar.setPrefSize(4, 18);
+        bar.setMaxSize(4, 18);
+        bar.setStyle("-fx-background-color: " + accentColor + "; -fx-background-radius: 2;");
+
+        Label title = new Label(titleText);
+        title.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold;");
+
+        Label sub = new Label(subtitleText);
+        sub.getStyleClass().add("muted-text");
+        sub.setStyle("-fx-font-size: 11px;");
+        sub.setWrapText(true);
+
+        VBox texts = new VBox(1, title, sub);
+        HBox row = new HBox(10, bar, texts);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 }

@@ -817,3 +817,143 @@
     -fx-background-color: #5E42A6;
     -fx-text-fill: #FFFFFF;
 }
+
+/* ── Chrome-style POS Cart Tabs (v2.5) ────────────────────────────────────── */
+.chrome-tab-strip {
+    -fx-background-color: #0E0E13;
+    -fx-background-radius: 10 10 0 0;
+    -fx-border-color: transparent transparent #2A2A38 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 6 10 0 10;
+}
+
+.chrome-tab {
+    -fx-background-color: #16161F;
+    -fx-background-radius: 10 10 0 0;
+    -fx-border-color: #252532 #252532 transparent #252532;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-radius: 10 10 0 0;
+    -fx-padding: 7 10 7 14;
+    -fx-cursor: hand;
+}
+
+.chrome-tab:hover {
+    -fx-background-color: #1F1F2C;
+}
+
+.chrome-tab-active {
+    -fx-background-color: #252238;
+    -fx-border-color: #7C6FE0 #383354 transparent #383354;
+    -fx-border-width: 2 1 0 1;
+    -fx-border-radius: 10 10 0 0;
+    -fx-background-radius: 10 10 0 0;
+}
+
+.chrome-tab-label {
+    -fx-text-fill: #9E9EAE;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+}
+
+.chrome-tab-active .chrome-tab-label {
+    -fx-text-fill: #FFFFFF;
+}
+
+.chrome-tab-count {
+    -fx-background-color: #343448;
+    -fx-text-fill: #D0D0DF;
+    -fx-background-radius: 9;
+    -fx-padding: 1 6 1 6;
+    -fx-font-size: 10.5px;
+    -fx-font-weight: bold;
+}
+
+.chrome-tab-active .chrome-tab-count {
+    -fx-background-color: #5E42A6;
+    -fx-text-fill: #FFFFFF;
+}
+
+.chrome-tab-close {
+    -fx-background-color: transparent;
+    -fx-text-fill: #8E8EA0;
+    -fx-background-radius: 9;
+    -fx-min-width: 18;
+    -fx-min-height: 18;
+    -fx-max-width: 18;
+    -fx-max-height: 18;
+    -fx-padding: 0;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.chrome-tab-close:hover {
+    -fx-background-color: #3E262B;
+    -fx-text-fill: #F87171;
+}
+
+.chrome-tab-add {
+    -fx-background-color: #1E1E28;
+    -fx-text-fill: #D0D0DF;
+    -fx-background-radius: 14;
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+    -fx-max-width: 28;
+    -fx-max-height: 28;
+    -fx-padding: 0;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.chrome-tab-add:hover {
+    -fx-background-color: #5E42A6;
+    -fx-text-fill: #FFFFFF;
+}
+
+/* ── Metrics Dashboard Charts (v2.5) ──────────────────────────────────────── */
+.metrics-card {
+    -fx-background-color: #1A1A22;
+    -fx-background-radius: 12;
+    -fx-border-color: #2A2A36;
+    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-padding: 14 16 14 16;
+}
+
+.default-color0.chart-series-area-line {
+    -fx-stroke: #00E676;
+    -fx-stroke-width: 2.5px;
+}
+
+.default-color0.chart-series-area-fill {
+    -fx-fill: rgba(0, 230, 118, 0.16);
+}
+
+.default-color0.chart-area-symbol {
+    -fx-background-color: #00E676, #1A1A22;
+    -fx-background-insets: 0, 2;
+    -fx-background-radius: 5px;
+    -fx-padding: 4px;
+}
+
+.default-color1.chart-series-area-line {
+    -fx-stroke: #7C6FE0;
+    -fx-stroke-width: 2.5px;
+}
+
+.default-color1.chart-series-area-fill {
+    -fx-fill: rgba(124, 111, 224, 0.14);
+}
+
+.default-color0.chart-pie { -fx-pie-color: #5E42A6; }
+.default-color1.chart-pie { -fx-pie-color: #00E676; }
+.default-color2.chart-pie { -fx-pie-color: #38BDF8; }
+.default-color3.chart-pie { -fx-pie-color: #F97316; }
+.default-color4.chart-pie { -fx-pie-color: #FBBF24; }
+.default-color5.chart-pie { -fx-pie-color: #F87171; }
+.default-color6.chart-pie { -fx-pie-color: #A78BFA; }
+
+.donut-hole {
+    -fx-fill: #1A1A22;
+}

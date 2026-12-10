@@ -53,7 +53,7 @@ public class PriceCheckDialog extends VBox {
         HBox header = new HBox(title, spacer, closeBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        queryField.setPromptText("Código de barras, código interno o nombre...");
+        queryField.setPromptText("ID, código de barras o nombre...");
         queryField.setText(initialQuery != null ? initialQuery : "");
         queryField.setOnAction(e -> lookup());
         queryField.textProperty().addListener((o, a, b) -> lookup());

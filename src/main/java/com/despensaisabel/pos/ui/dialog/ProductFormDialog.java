@@ -37,7 +37,6 @@ public class ProductFormDialog extends VBox {
 
     private int editingProductId;
     private final TextField barcodeField = new TextField();
-    private final TextField internalCodeField = new TextField();
     private final TextField nameField = new TextField();
     private final ComboBox<String> unitTypeCombo = new ComboBox<>();
     private final TextField costField = new TextField("0");
@@ -61,9 +60,11 @@ public class ProductFormDialog extends VBox {
         setPrefWidth(460);
         setMaxWidth(460);
         setMaxHeight(580);
+        setSpacing(10);
         setPadding(new Insets(20));
 
         VBox content = new VBox(8);
+        content.setPadding(new Insets(0, 4, 4, 0));
 
         Label title = new Label("Carga de producto");
         title.getStyleClass().add("modal-title");
@@ -76,7 +77,6 @@ public class ProductFormDialog extends VBox {
         closeBtn.setOnAction(e -> controller.closeModal());
         HBox header = new HBox(title, spacer, closeBtn);
         header.setAlignment(Pos.CENTER_LEFT);
-        VBox.setMargin(header, new Insets(0, 0, 8, 0));
 
         unitTypeCombo.setItems(FXCollections.observableArrayList("Unidad", "Kilo", "Gramo", "Litro"));
         unitTypeCombo.setValue("Unidad");
@@ -159,10 +159,8 @@ public class ProductFormDialog extends VBox {
         HBox.setHgrow(stockRow.getChildren().get(1), Priority.ALWAYS);
 
         content.getChildren().addAll(
-                header,
                 FormLabelFactory.requiredLegend(),
                 FormLabelFactory.required("Código de barras"), barcodeField,
-                FormLabelFactory.required("Código interno (automático, editable)"), internalCodeField,
                 FormLabelFactory.required("Nombre"), nameField,
                 mutedLabel("Tipo de unidad"), unitTypeCombo,
                 mutedLabel("Costo ($)"), costField,
@@ -171,15 +169,15 @@ public class ProductFormDialog extends VBox {
                 FormLabelFactory.required("Categoría"), categoryCombo,
                 mutedLabel("Nueva categoría"), newCatRow,
                 mutedLabel("Marca (opcional)"), brandCombo,
-                mutedLabel("Nueva marca"), newBrandRow,
-                footerButtons
+                mutedLabel("Nueva marca"), newBrandRow
         );
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        getChildren().add(scrollPane);
+        VBox.setMargin(footerButtons, new Insets(4, 0, 0, 0));
+        getChildren().addAll(header, scrollPane, footerButtons);
 
         wireValidation();
         loadCategories();
@@ -220,7 +218,6 @@ public class ProductFormDialog extends VBox {
     private void populateForm(Product p) {
         editingProductId = p.getId();
         barcodeField.setText(p.getBarcode());
-        internalCodeField.setText(p.getInternalCode());
         nameField.setText(p.getName());
         unitTypeCombo.setValue(p.getUnitType());
         costField.setText(p.getCostPrice().toPlainString());
@@ -246,11 +243,6 @@ public class ProductFormDialog extends VBox {
     private void clearForm() {
         editingProductId = 0;
         barcodeField.clear();
-        try {
-            internalCodeField.setText(controller.getServices().getProductService().getNextInternalCode());
-        } catch (Exception ex) {
-            internalCodeField.setText("0001");
-        }
         nameField.clear();
         unitTypeCombo.setValue("Unidad");
         costField.setText("0");
@@ -277,7 +269,6 @@ public class ProductFormDialog extends VBox {
 
     private void wireValidation() {
         barcodeField.textProperty().addListener((o, a, b) -> validateForm());
-        internalCodeField.textProperty().addListener((o, a, b) -> validateForm());
         nameField.textProperty().addListener((o, a, b) -> validateForm());
         salePriceField.textProperty().addListener((o, a, b) -> validateForm());
         stockField.textProperty().addListener((o, a, b) -> validateForm());
@@ -288,7 +279,6 @@ public class ProductFormDialog extends VBox {
         BigDecimal sale = CurrencyFormatter.parseDecimal(salePriceField.getText());
         BigDecimal stock = CurrencyFormatter.parseDecimal(stockField.getText());
         boolean canSave = !barcodeField.getText().isBlank()
-                && !internalCodeField.getText().isBlank()
                 && !nameField.getText().isBlank()
                 && sale != null && sale.compareTo(BigDecimal.ZERO) >= 0
                 && stock != null
@@ -342,7 +332,6 @@ public class ProductFormDialog extends VBox {
         Product p = new Product();
         p.setId(editingProductId);
         p.setBarcode(barcodeField.getText().trim());
-        p.setInternalCode(internalCodeField.getText().trim());
         p.setName(nameField.getText().trim());
         p.setSalePrice(sale != null ? sale : BigDecimal.ZERO);
         p.setCostPrice(cost != null ? cost : BigDecimal.ZERO);

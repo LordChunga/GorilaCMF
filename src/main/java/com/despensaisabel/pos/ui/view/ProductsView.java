@@ -10,6 +10,7 @@ import com.despensaisabel.pos.ui.dialog.CatalogTaxonomyDialog;
 import com.despensaisabel.pos.ui.dialog.ProductFormDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.UiButtonHelper;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -97,7 +98,7 @@ public class ProductsView extends VBox {
         panel.setPadding(new Insets(16));
         VBox.setVgrow(panel, Priority.ALWAYS);
 
-        Label searchLabel = new Label("Buscar por id, nombre, categoría, marca o código");
+        Label searchLabel = new Label("Buscar por ID, nombre, categoría, marca o código de barras");
         searchLabel.getStyleClass().add("muted-text");
         VBox searchCol = new VBox(5, searchLabel, searchField);
 
@@ -143,12 +144,12 @@ public class ProductsView extends VBox {
         table.setPlaceholder(new Label("No hay productos para mostrar."));
         VBox.setVgrow(table, Priority.ALWAYS);
 
-        TableColumn<Product, String> codeCol = new TableColumn<>("Código");
-        codeCol.setPrefWidth(82);
-        codeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getInternalCode()));
+        TableColumn<Product, Number> idCol = new TableColumn<>("ID");
+        idCol.setPrefWidth(60);
+        idCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().getId()));
 
         TableColumn<Product, String> barcodeCol = new TableColumn<>("Barras");
-        barcodeCol.setPrefWidth(112);
+        barcodeCol.setPrefWidth(115);
         barcodeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getBarcode()));
 
         TableColumn<Product, String> nameCol = new TableColumn<>("Nombre");
@@ -185,7 +186,7 @@ public class ProductsView extends VBox {
         saleCol.setCellFactory(col -> new CurrencyTableCell<>(true));
 
         table.getColumns().addAll(List.of(
-                codeCol, barcodeCol, nameCol, catCol, brandCol, unitCol, stockCol, minStockCol, costCol, saleCol));
+                idCol, barcodeCol, nameCol, catCol, brandCol, unitCol, stockCol, minStockCol, costCol, saleCol));
 
         panel.getChildren().addAll(searchRow, table);
         getChildren().addAll(header, panel);

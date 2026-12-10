@@ -92,7 +92,7 @@ public class SqliteCompraDao implements CompraDao {
     public List<Product> findSuggestedProductsByProveedor(int proveedorId) {
         String sql = """
                 SELECT
-                    p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
+                    p.Id, p.Barcode, p.Name, p.SalePrice, p.CostPrice,
                     p.Stock, p.MinStock, p.CategoryId, cat.Name AS CategoryName, p.UnitType,
                     COUNT(cd.Id) AS VecesComprado,
                     MAX(c.Fecha) AS UltimaCompra
@@ -116,7 +116,6 @@ public class SqliteCompraDao implements CompraDao {
                     Product p = new Product();
                     p.setId(rs.getInt("Id"));
                     p.setBarcode(rs.getString("Barcode"));
-                    p.setInternalCode(rs.getString("InternalCode"));
                     p.setName(rs.getString("Name"));
                     p.setSalePrice(SqliteDateUtil.getDecimal(rs, "SalePrice"));
                     p.setCostPrice(SqliteDateUtil.getDecimal(rs, "CostPrice"));

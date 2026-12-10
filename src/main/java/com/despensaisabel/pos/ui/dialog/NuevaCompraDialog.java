@@ -23,10 +23,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -42,7 +45,8 @@ public class NuevaCompraDialog extends VBox {
 
     private final AppStateController controller;
     private final Runnable onConfirmed;
-    private final ObservableList<Product> availableProducts = FXCollections.observableArrayList();
+    private final List<Product> allProducts = new ArrayList<>();
+    private final ObservableList<Product> filteredProducts = FXCollections.observableArrayList();
     private final ObservableList<Proveedor> suppliers = FXCollections.observableArrayList();
     private final ObservableList<PurchaseCartItem> purchaseCart = FXCollections.observableArrayList();
 
@@ -53,8 +57,13 @@ public class NuevaCompraDialog extends VBox {
     private final VBox suggestedBox = new VBox(6);
     private final FlowPane suggestedChips = new FlowPane(6, 6);
 
+    // Live searchable product selector (same UX as client search in POS)
+    private Product selectedProduct;
+    private final Label selectedProductLabel = new Label("Ningún producto seleccionado");
+    private final Button clearProductBtn = new Button("\u00D7");
     private final TextField searchField = new TextField();
-    private final ComboBox<Product> productCombo = new ComboBox<>(availableProducts);
+    private final ListView<Product> productResultsList = new ListView<>(filteredProducts);
+
     private final TextField costField = new TextField("0");
     private final TextField quantityField = new TextField("1");
     private final CheckBox modifySaleCheck = new CheckBox("¿Modificar precio de venta?");
@@ -63,8 +72,6 @@ public class NuevaCompraDialog extends VBox {
     private final Button addCartBtn = new Button("Agregar al carrito");
     private final Button confirmBtn = new Button("Confirmar compra");
     private final Label totalValueLabel = new Label(CurrencyFormatter.format(BigDecimal.ZERO));
-
-    private boolean suppressSearch;
 
     public NuevaCompraDialog(AppStateController controller, Runnable onConfirmed) {
         this.controller = controller;
@@ -80,7 +87,14 @@ public class NuevaCompraDialog extends VBox {
         Label icon = GlyphFactory.create("\uE710", 20, "#5E42A6");
         Label title = new Label("Nueva Compra");
         title.getStyleClass().add("modal-title");
-        HBox header = new HBox(10, icon, title);
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+        Button closeIcon = new Button();
+        closeIcon.setGraphic(GlyphFactory.create("\uE711", 13, "#FFFFFF"));
+        closeIcon.getStyleClass().add("small-icon-button");
+        closeIcon.setTooltip(new Tooltip("Cerrar"));
+        closeIcon.setOnAction(e -> controller.closeModal());
+        HBox header = new HBox(10, icon, title, headerSpacer, closeIcon);
         header.setAlignment(Pos.CENTER_LEFT);
 
         // Left column: form
@@ -108,7 +122,42 @@ public class NuevaCompraDialog extends VBox {
         suggestedBox.setVisible(false);
         suggestedBox.setManaged(false);
 
-        productCombo.setMaxWidth(Double.MAX_VALUE);
+        // Product live search (same pattern as POS client search)
+        selectedProductLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12px; -fx-text-fill: #B6B6C3;");
+        Region prodBadgeSpacer = new Region();
+        HBox.setHgrow(prodBadgeSpacer, Priority.ALWAYS);
+        clearProductBtn.getStyleClass().add("ghost-icon-button");
+        clearProductBtn.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 0 4 0 4;");
+        clearProductBtn.setVisible(false);
+        clearProductBtn.setManaged(false);
+        clearProductBtn.setOnAction(e -> setSelectedProduct(null));
+
+        HBox selectedProductPill = new HBox(6, selectedProductLabel, prodBadgeSpacer, clearProductBtn);
+        selectedProductPill.getStyleClass().add("pos-inner-card");
+        selectedProductPill.setPadding(new Insets(8, 10, 8, 10));
+        selectedProductPill.setAlignment(Pos.CENTER_LEFT);
+
+        searchField.setPromptText("Buscar producto por nombre, ID o código...");
+        searchField.setStyle("-fx-min-height: 36; -fx-pref-height: 36; -fx-padding: 5 10 5 10; -fx-font-size: 12.5px;");
+
+        productResultsList.getStyleClass().add("client-results-list");
+        productResultsList.setVisible(false);
+        productResultsList.setManaged(false);
+        productResultsList.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(Product item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    String meta = "Stock: " + item.getStockDisplay()
+                            + " • Costo: " + CurrencyFormatter.format(item.getCostPrice());
+                    setText("#" + item.getId() + " — " + item.getName() + " (" + meta + ")");
+                }
+            }
+        });
+
+        VBox productPickerSection = new VBox(5, selectedProductPill, searchField, productResultsList);
 
         Label newPriceLbl = mutedLabel("Nuevo precio de venta");
         newSalePriceBox.getChildren().addAll(newPriceLbl, newSalePriceField);
@@ -133,8 +182,7 @@ public class NuevaCompraDialog extends VBox {
                 suggestedBox,
                 mutedLabel("Método de pago de la compra"), paymentMethodCombo,
                 paymentImpactLabel,
-                mutedLabel("Buscar producto"), searchField,
-                FormLabelFactory.required("Producto"), productCombo,
+                FormLabelFactory.required("Producto"), productPickerSection,
                 FormLabelFactory.required("Costo por unidad"), costField,
                 FormLabelFactory.required("Cantidad (admite decimales ej. 2.5)"), quantityField,
                 modifySaleCheck,
@@ -212,7 +260,7 @@ public class NuevaCompraDialog extends VBox {
 
         wireEvents();
         loadSuppliers();
-        loadProducts("");
+        loadAllProducts();
     }
 
     private void loadSuppliers() {
@@ -224,6 +272,15 @@ public class NuevaCompraDialog extends VBox {
         }
         suppliers.setAll(list);
         supplierCombo.setValue(list.get(0));
+    }
+
+    private void loadAllProducts() {
+        try {
+            allProducts.clear();
+            allProducts.addAll(controller.getServices().getProductService().searchProducts(""));
+        } catch (Exception ex) {
+            controller.setStatus("Error al cargar productos: " + ex.getMessage());
+        }
     }
 
     private void wireEvents() {
@@ -239,24 +296,77 @@ public class NuevaCompraDialog extends VBox {
             }
         });
 
-        searchField.textProperty().addListener((obs, o, text) -> {
-            if (!suppressSearch) {
-                loadProducts(text);
+        searchField.textProperty().addListener((obs, o, text) -> filterProducts(text));
+        searchField.setOnAction(e -> {
+            if (!filteredProducts.isEmpty()) {
+                chooseProductFromSearch(filteredProducts.get(0));
             }
         });
 
-        productCombo.valueProperty().addListener((obs, o, selected) -> {
-            if (selected != null) {
-                costField.setText(selected.getCostPrice().toPlainString());
-                modifySaleCheck.setSelected(false);
-                newSalePriceField.setText(selected.getSalePrice().toPlainString());
-                quantityField.setText("1");
+        productResultsList.setOnMouseClicked(e -> {
+            Product chosen = productResultsList.getSelectionModel().getSelectedItem();
+            if (chosen != null) {
+                chooseProductFromSearch(chosen);
             }
-            validateAddButton();
         });
 
         costField.textProperty().addListener((o, a, b) -> validateAddButton());
         quantityField.textProperty().addListener((o, a, b) -> validateAddButton());
+    }
+
+    private void filterProducts(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        if (q.isEmpty()) {
+            filteredProducts.clear();
+            productResultsList.setVisible(false);
+            productResultsList.setManaged(false);
+            return;
+        }
+        List<Product> matches = allProducts.stream()
+                .filter(p -> p.getName().toLowerCase().contains(q)
+                        || String.valueOf(p.getId()).contains(q)
+                        || (p.getBarcode() != null && p.getBarcode().toLowerCase().contains(q))
+                        || (p.getCategoryName() != null && p.getCategoryName().toLowerCase().contains(q))
+                        || (p.getBrandName() != null && p.getBrandName().toLowerCase().contains(q)))
+                .limit(10)
+                .toList();
+        filteredProducts.setAll(matches);
+        boolean hasMatches = !matches.isEmpty();
+        productResultsList.setVisible(hasMatches);
+        productResultsList.setManaged(hasMatches);
+        productResultsList.setPrefHeight(Math.min(160, matches.size() * 32 + 6));
+    }
+
+    private void chooseProductFromSearch(Product product) {
+        if (product == null) {
+            return;
+        }
+        setSelectedProduct(product);
+        searchField.clear();
+        filteredProducts.clear();
+        productResultsList.setVisible(false);
+        productResultsList.setManaged(false);
+        costField.requestFocus();
+    }
+
+    private void setSelectedProduct(Product product) {
+        this.selectedProduct = product;
+        if (product != null) {
+            selectedProductLabel.setText("#" + product.getId() + " • " + product.getName());
+            selectedProductLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #E8EAED;");
+            clearProductBtn.setVisible(true);
+            clearProductBtn.setManaged(true);
+            costField.setText(product.getCostPrice().toPlainString());
+            modifySaleCheck.setSelected(false);
+            newSalePriceField.setText(product.getSalePrice().toPlainString());
+            quantityField.setText("1");
+        } else {
+            selectedProductLabel.setText("Ningún producto seleccionado");
+            selectedProductLabel.setStyle("-fx-font-weight: normal; -fx-font-size: 12px; -fx-text-fill: #7E7E8B;");
+            clearProductBtn.setVisible(false);
+            clearProductBtn.setManaged(false);
+        }
+        validateAddButton();
     }
 
     private void loadSuggestedProducts(Proveedor proveedor) {
@@ -293,47 +403,26 @@ public class NuevaCompraDialog extends VBox {
     }
 
     private void selectSuggestedProduct(Product suggested) {
-        Product match = availableProducts.stream()
+        Product match = allProducts.stream()
                 .filter(p -> p.getId() == suggested.getId())
                 .findFirst()
-                .orElse(null);
-        if (match == null) {
-            availableProducts.add(0, suggested);
-            match = suggested;
-        }
-        productCombo.setValue(match);
-        controller.setStatus("Sugerido seleccionado: " + suggested.getName() + " (costo actual: "
-                + CurrencyFormatter.format(suggested.getCostPrice()) + ").");
-    }
-
-    private void loadProducts(String query) {
-        try {
-            Product current = productCombo.getValue();
-            List<Product> rows = controller.getServices().getProductService().searchProducts(query);
-            availableProducts.setAll(rows);
-            if (current != null) {
-                availableProducts.stream()
-                        .filter(p -> p.getId() == current.getId())
-                        .findFirst()
-                        .ifPresent(productCombo::setValue);
-            }
-        } catch (Exception ex) {
-            controller.setStatus("Error al buscar productos: " + ex.getMessage());
-        }
+                .orElse(suggested);
+        chooseProductFromSearch(match);
+        controller.setStatus("Sugerido seleccionado: " + match.getName() + " (costo actual: "
+                + CurrencyFormatter.format(match.getCostPrice()) + ").");
     }
 
     private void validateAddButton() {
-        Product selected = productCombo.getValue();
         BigDecimal qty = CurrencyFormatter.parseDecimal(quantityField.getText());
         BigDecimal cost = CurrencyFormatter.parseDecimal(costField.getText());
-        boolean valid = selected != null
+        boolean valid = selectedProduct != null
                 && qty != null && qty.compareTo(BigDecimal.ZERO) > 0
                 && cost != null && cost.compareTo(BigDecimal.ZERO) >= 0;
         addCartBtn.setDisable(!valid);
     }
 
     private void addToPurchaseCart() {
-        Product selected = productCombo.getValue();
+        Product selected = this.selectedProduct;
         BigDecimal qty = CurrencyFormatter.parseDecimal(quantityField.getText());
         BigDecimal cost = CurrencyFormatter.parseDecimal(costField.getText());
         if (selected == null || qty == null || qty.compareTo(BigDecimal.ZERO) <= 0 || cost == null || cost.compareTo(BigDecimal.ZERO) < 0) {
@@ -352,14 +441,9 @@ public class NuevaCompraDialog extends VBox {
         purchaseCart.add(item);
         refreshTotals();
 
-        suppressSearch = true;
-        try {
-            productCombo.setValue(null);
-            searchField.clear();
-        } finally {
-            suppressSearch = false;
-        }
-        loadProducts("");
+        setSelectedProduct(null);
+        searchField.clear();
+        searchField.requestFocus();
         controller.setStatus(item.getName() + " agregado a la nueva compra.");
     }
 

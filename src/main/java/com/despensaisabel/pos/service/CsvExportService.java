@@ -16,10 +16,9 @@ public class CsvExportService {
 
     public void exportProducts(List<Product> products, Path destination) {
         StringBuilder sb = new StringBuilder(UTF8_BOM);
-        sb.append("ID;CodigoInterno;CodigoBarras;Nombre;Categoria;Marca;Unidad;Stock;StockMinimo;Costo;PrecioVenta\n");
+        sb.append("ID;CodigoBarras;Nombre;Categoria;Marca;Unidad;Stock;StockMinimo;Costo;PrecioVenta\n");
         for (Product p : products) {
             sb.append(p.getId()).append(';')
-                    .append(escape(p.getInternalCode())).append(';')
                     .append(escape(p.getBarcode())).append(';')
                     .append(escape(p.getName())).append(';')
                     .append(escape(p.getCategoryName())).append(';')

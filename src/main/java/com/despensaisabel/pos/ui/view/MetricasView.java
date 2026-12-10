@@ -24,28 +24,43 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.chart.AreaChart;
+import javafx.scene.chart.CategoryAxis;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.PieChart;
+import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MetricasView extends VBox {
+
+    private static final String[] PIE_PALETTE = {
+            "#5E42A6", "#00E676", "#38BDF8", "#F97316", "#FBBF24", "#F87171", "#A78BFA"
+    };
 
     private final AppStateController controller;
     private final ObservableList<Venta> ventas = FXCollections.observableArrayList();
@@ -67,6 +82,15 @@ public class MetricasView extends VBox {
 
     private final Label sectionStatusLabel = new Label("Listo.");
     private final Label filteredTotalLabel = new Label("Total filtrado: $ 0,00");
+    private final Label summaryTotalVal = new Label(CurrencyFormatter.format(BigDecimal.ZERO));
+    private final Label summaryCountVal = new Label("0");
+    private final Label summaryAvgVal = new Label(CurrencyFormatter.format(BigDecimal.ZERO));
+
+    // Photo 1 primary overview charts (Donut + Daily Sales Line/Area)
+    private final PieChart paymentDonutChart = new PieChart();
+    private final Label donutCenterVal = new Label("0");
+    private final VBox paymentLegendBox = new VBox(6);
+    private final AreaChart<String, Number> dailySalesChart;
 
     // Advanced Filters
     private final TextField searchField = new TextField();
@@ -77,17 +101,27 @@ public class MetricasView extends VBox {
     private final ComboBox<String> statusFilterCombo = new ComboBox<>(FXCollections.observableArrayList(
             "Todos", "Completada", "Pendiente", "En Deuda", "Cancelada"));
 
-    // Sub-tabs (Ventas Realizadas | Gráficos y Tendencias)
-    private final Button salesTabBtn = new Button("Ventas Realizadas");
-    private final Button chartsTabBtn = new Button("Gráficos y Tendencias");
+    // Sub-tabs (Resumen y Ventas [Foto 1] | Gráficos y Rentabilidad [Foto 2])
+    private final Button salesTabBtn = new Button("Resumen y Ventas");
+    private final Button chartsTabBtn = new Button("Gráficos y Rentabilidad");
     private final StackPane subTabContent = new StackPane();
 
-    private final VBox salesPane;
+    private final Node overviewPane;
     private final MetricasChartsPane chartsPane = new MetricasChartsPane();
 
     public MetricasView(AppStateController controller) {
         this.controller = controller;
-        setSpacing(14);
+        setSpacing(12);
+
+        CategoryAxis dayX = new CategoryAxis();
+        NumberAxis dayY = new NumberAxis();
+        dayY.setLabel("Ingresos ($)");
+        this.dailySalesChart = new AreaChart<>(dayX, dayY);
+        this.dailySalesChart.setLegendVisible(false);
+        this.dailySalesChart.setAnimated(false);
+        this.dailySalesChart.setCreateSymbols(true);
+        this.dailySalesChart.setPrefHeight(225);
+        this.dailySalesChart.setMinHeight(210);
 
         // Header
         Label title = new Label("Métricas");
@@ -108,7 +142,7 @@ public class MetricasView extends VBox {
         header.setAlignment(Pos.CENTER_LEFT);
 
         // 5 KPI Cards (incluye Gastos en Compras)
-        HBox kpiRow = new HBox(12,
+        HBox kpiRow = new HBox(10,
                 buildTotalVentasCard(),
                 buildIngresosCard(),
                 buildGananciaCard(),
@@ -119,16 +153,16 @@ public class MetricasView extends VBox {
         // Sub-tabs panel
         VBox mainPanel = new VBox(12);
         mainPanel.getStyleClass().add("kpi-card");
-        mainPanel.setPadding(new Insets(16));
+        mainPanel.setPadding(new Insets(14));
         VBox.setVgrow(mainPanel, Priority.ALWAYS);
 
-        this.salesPane = buildSalesPane();
+        this.overviewPane = buildOverviewSalesPane();
 
         salesTabBtn.getStyleClass().add("subtab-button");
         chartsTabBtn.getStyleClass().add("subtab-button");
         UiButtonHelper.preventTruncation(salesTabBtn, chartsTabBtn);
 
-        salesTabBtn.setOnAction(e -> selectSubTab(0, salesPane));
+        salesTabBtn.setOnAction(e -> selectSubTab(0, overviewPane));
         chartsTabBtn.setOnAction(e -> {
             selectSubTab(1, chartsPane);
             refreshCharts();
@@ -148,7 +182,7 @@ public class MetricasView extends VBox {
         mainPanel.getChildren().addAll(subTabBar, subTabContent);
 
         getChildren().addAll(header, kpiRow, mainPanel);
-        selectSubTab(0, salesPane);
+        selectSubTab(0, overviewPane);
     }
 
     public void refresh() {
@@ -179,8 +213,76 @@ public class MetricasView extends VBox {
         subTabContent.getChildren().setAll(content);
     }
 
-    private VBox buildSalesPane() {
-        VBox box = new VBox(10);
+    /**
+     * Vista 1 (estilo Foto 1):
+     * - Fila superior: Gráfico de torta/dona (Métodos de Pago) + Gráfico de Venta Diaria (Area/Line)
+     * - Sección inferior: Resumen + Filtros + Lista completa de lo vendido
+     */
+    private Node buildOverviewSalesPane() {
+        // 1. Donut chart card (left ~40%)
+        paymentDonutChart.setLegendVisible(false);
+        paymentDonutChart.setLabelsVisible(false);
+        paymentDonutChart.setAnimated(false);
+        paymentDonutChart.setMinSize(168, 168);
+        paymentDonutChart.setPrefSize(168, 168);
+        paymentDonutChart.setMaxSize(168, 168);
+        paymentDonutChart.setPadding(Insets.EMPTY);
+
+        Circle donutHole = new Circle(42);
+        donutHole.getStyleClass().add("donut-hole");
+        donutCenterVal.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        Label donutCenterSub = new Label("medios");
+        donutCenterSub.getStyleClass().add("muted-text");
+        donutCenterSub.setStyle("-fx-font-size: 10px;");
+        VBox donutCenter = new VBox(0, donutCenterVal, donutCenterSub);
+        donutCenter.setAlignment(Pos.CENTER);
+
+        StackPane donutStack = new StackPane(paymentDonutChart, donutHole, donutCenter);
+        donutStack.setMinSize(168, 168);
+        donutStack.setPrefSize(168, 168);
+        donutStack.setMaxSize(168, 168);
+
+        paymentLegendBox.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(paymentLegendBox, Priority.ALWAYS);
+
+        HBox donutBody = new HBox(12, donutStack, paymentLegendBox);
+        donutBody.setAlignment(Pos.CENTER_LEFT);
+        VBox.setVgrow(donutBody, Priority.ALWAYS);
+
+        VBox donutCard = new VBox(10,
+                buildMetricsCardHeader("Ventas por Método de Pago", "Distribución porcentual", "#5E42A6"),
+                donutBody);
+        donutCard.getStyleClass().add("metrics-card");
+
+        // 2. Daily sales trend card (right ~60%)
+        VBox dailyCard = new VBox(8,
+                buildMetricsCardHeader("Venta Diaria", "Evolución de ingresos — últimos 14 días", "#00E676"),
+                dailySalesChart);
+        dailyCard.getStyleClass().add("metrics-card");
+
+        GridPane topChartsGrid = new GridPane();
+        topChartsGrid.setHgap(14);
+        topChartsGrid.setVgap(12);
+        ColumnConstraints colLeft = new ColumnConstraints();
+        colLeft.setPercentWidth(40);
+        colLeft.setHgrow(Priority.ALWAYS);
+        ColumnConstraints colRight = new ColumnConstraints();
+        colRight.setPercentWidth(60);
+        colRight.setHgrow(Priority.ALWAYS);
+        topChartsGrid.getColumnConstraints().addAll(colLeft, colRight);
+        topChartsGrid.add(donutCard, 0, 0);
+        topChartsGrid.add(dailyCard, 1, 0);
+
+        // 3. Bottom sold list card (like Photo 1 bottom table + summary strip)
+        VBox salesCard = new VBox(10);
+        salesCard.getStyleClass().add("metrics-card");
+
+        HBox summaryStrip = new HBox(24,
+                buildSummaryMetric("Total Filtrado", summaryTotalVal, "#00E676"),
+                buildSummaryMetric("Ventas", summaryCountVal, "#FFFFFF"),
+                buildSummaryMetric("Ticket Promedio", summaryAvgVal, "#38BDF8"));
+        summaryStrip.setAlignment(Pos.CENTER_LEFT);
+        summaryStrip.setPadding(new Insets(4, 0, 4, 0));
 
         fromDatePicker.setPromptText("Desde");
         fromDatePicker.setPrefWidth(120);
@@ -234,16 +336,114 @@ public class MetricasView extends VBox {
         sectionStatusLabel.setStyle("-fx-font-size: 11px;");
 
         TableView<Venta> table = buildSalesTable();
-        VBox.setVgrow(table, Priority.ALWAYS);
+        table.setMinHeight(290);
+        table.setPrefHeight(340);
 
-        box.getChildren().addAll(filtersRow, sectionStatusLabel, table);
-        return box;
+        salesCard.getChildren().addAll(
+                buildMetricsCardHeader("Lista de Ventas Realizadas", "Historial detallado con comprobantes y acciones", "#38BDF8"),
+                summaryStrip,
+                filtersRow,
+                sectionStatusLabel,
+                table
+        );
+
+        VBox scrollContent = new VBox(14, topChartsGrid, salesCard);
+        scrollContent.setPadding(new Insets(0, 6, 12, 0));
+
+        ScrollPane scroll = new ScrollPane(scrollContent);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return scroll;
+    }
+
+    private VBox buildSummaryMetric(String labelText, Label valueLabel, String valueColor) {
+        Label lbl = new Label(labelText);
+        lbl.getStyleClass().add("muted-text");
+        lbl.setStyle("-fx-font-size: 11px;");
+        valueLabel.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + valueColor + ";");
+        return new VBox(2, lbl, valueLabel);
+    }
+
+    private HBox buildMetricsCardHeader(String titleText, String subtitleText, String accentColor) {
+        Region bar = new Region();
+        bar.setMinSize(4, 18);
+        bar.setPrefSize(4, 18);
+        bar.setMaxSize(4, 18);
+        bar.setStyle("-fx-background-color: " + accentColor + "; -fx-background-radius: 2;");
+
+        Label title = new Label(titleText);
+        title.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold;");
+
+        Label sub = new Label(subtitleText);
+        sub.getStyleClass().add("muted-text");
+        sub.setStyle("-fx-font-size: 11px;");
+        sub.setWrapText(true);
+
+        VBox texts = new VBox(1, title, sub);
+        HBox row = new HBox(10, bar, texts);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private void updatePrimaryCharts(List<DailySalesPoint> dailyPoints, List<CategoryValuePoint> paymentPoints) {
+        XYChart.Series<String, Number> dailySeries = new XYChart.Series<>();
+        if (dailyPoints != null) {
+            for (DailySalesPoint p : dailyPoints) {
+                dailySeries.getData().add(new XYChart.Data<>(p.label(), p.total().doubleValue()));
+            }
+        }
+        dailySalesChart.getData().setAll(List.of(dailySeries));
+
+        ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
+        paymentLegendBox.getChildren().clear();
+
+        List<CategoryValuePoint> activePoints = paymentPoints == null ? List.of() : paymentPoints.stream()
+                .filter(p -> p.value() != null && p.value().signum() > 0)
+                .toList();
+
+        BigDecimal totalPie = activePoints.stream()
+                .map(CategoryValuePoint::value)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        donutCenterVal.setText(String.valueOf(activePoints.size()));
+
+        if (activePoints.isEmpty()) {
+            Label emptyLbl = new Label("Sin ventas registradas aún.");
+            emptyLbl.getStyleClass().add("muted-text");
+            emptyLbl.setStyle("-fx-font-size: 12px;");
+            paymentLegendBox.getChildren().add(emptyLbl);
+        } else {
+            for (int i = 0; i < activePoints.size(); i++) {
+                CategoryValuePoint p = activePoints.get(i);
+                pieData.add(new PieChart.Data(p.label(), p.value().doubleValue()));
+
+                String colorHex = PIE_PALETTE[i % PIE_PALETTE.length];
+                Circle dot = new Circle(5, Color.web(colorHex));
+
+                double pct = totalPie.signum() > 0
+                        ? p.value().multiply(new BigDecimal("100")).divide(totalPie, 1, RoundingMode.HALF_UP).doubleValue()
+                        : 0.0;
+
+                Label nameLbl = new Label(p.label());
+                nameLbl.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #E8EAED;");
+                HBox.setHgrow(nameLbl, Priority.ALWAYS);
+
+                Label pctLbl = new Label(String.format("%.1f%%", pct));
+                pctLbl.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: " + colorHex + ";");
+                pctLbl.setMinWidth(Region.USE_PREF_SIZE);
+
+                HBox legendRow = new HBox(7, dot, nameLbl, pctLbl);
+                legendRow.setAlignment(Pos.CENTER_LEFT);
+                paymentLegendBox.getChildren().add(legendRow);
+            }
+        }
+        paymentDonutChart.setData(pieData);
     }
 
     private VBox buildTotalVentasCard() {
         VBox card = createBaseKpiCard();
         StackPane iconBox = createIconBox("\uE8C3", "#2A2A40", "#818CF8");
-        totalVentasVal.setStyle("-fx-font-size: 28px; -fx-font-weight: bold;");
+        totalVentasVal.setStyle("-fx-font-size: 24px; -fx-font-weight: bold;");
         Label lbl = mutedLabel("Total de Ventas");
         card.getChildren().addAll(iconBox, totalVentasVal, lbl);
         return card;
@@ -253,12 +453,12 @@ public class MetricasView extends VBox {
         VBox card = createBaseKpiCard();
         StackPane iconBox = createIconBox("\uE8D1", "#1A3020", "#00E676");
         ingresosVal.getStyleClass().add("total-text");
-        ingresosVal.setStyle("-fx-font-size: 21px; -fx-font-weight: bold;");
+        ingresosVal.setStyle("-fx-font-size: 19px; -fx-font-weight: bold;");
         Label lbl = mutedLabel("Ingresos");
 
         ingresosPeriodCombo.setValue("Día");
         ingresosPeriodCombo.getStyleClass().add("compact-combo");
-        ingresosPeriodCombo.setPrefWidth(64);
+        ingresosPeriodCombo.setPrefWidth(62);
         ingresosDatePicker.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(ingresosDatePicker, Priority.ALWAYS);
 
@@ -276,12 +476,12 @@ public class MetricasView extends VBox {
         VBox card = createBaseKpiCard();
         StackPane iconBox = createIconBox("\uE129", "#1A2840", "#38BDF8");
         gananciaVal.getStyleClass().add("sky-text");
-        gananciaVal.setStyle("-fx-font-size: 21px; -fx-font-weight: bold;");
+        gananciaVal.setStyle("-fx-font-size: 19px; -fx-font-weight: bold;");
         Label lbl = mutedLabel("Ganancia Neta");
 
         gananciaPeriodCombo.setValue("Día");
         gananciaPeriodCombo.getStyleClass().add("compact-combo");
-        gananciaPeriodCombo.setPrefWidth(64);
+        gananciaPeriodCombo.setPrefWidth(62);
         gananciaDatePicker.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(gananciaDatePicker, Priority.ALWAYS);
 
@@ -298,12 +498,12 @@ public class MetricasView extends VBox {
     private VBox buildGastosComprasCard() {
         VBox card = createBaseKpiCard();
         StackPane iconBox = createIconBox("\uE7BF", "#3A1C24", "#F87171");
-        gastosComprasVal.setStyle("-fx-font-size: 21px; -fx-font-weight: bold; -fx-text-fill: #F87171;");
+        gastosComprasVal.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #F87171;");
         Label lbl = mutedLabel("Gastos Compras");
 
         comprasPeriodCombo.setValue("Día");
         comprasPeriodCombo.getStyleClass().add("compact-combo");
-        comprasPeriodCombo.setPrefWidth(64);
+        comprasPeriodCombo.setPrefWidth(62);
         comprasDatePicker.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(comprasDatePicker, Priority.ALWAYS);
 
@@ -320,7 +520,7 @@ public class MetricasView extends VBox {
     private VBox buildPopularCard() {
         VBox card = createBaseKpiCard();
         StackPane iconBox = createIconBox("\uE734", "#2A1A10", "#FB923C");
-        popularVal.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+        popularVal.setStyle("-fx-font-size: 17px; -fx-font-weight: bold;");
         popularVal.setWrapText(false);
         Label lbl = mutedLabel("Más Popular");
         card.getChildren().addAll(iconBox, popularVal, lbl);
@@ -423,11 +623,20 @@ public class MetricasView extends VBox {
                 () -> controller.getServices().getVentaService().getVentas(filter),
                 rows -> {
                     ventas.setAll(rows);
-                    BigDecimal sum = rows.stream()
+                    List<Venta> activeRows = rows.stream()
                             .filter(v -> !"Cancelada".equals(v.getEstado()))
+                            .toList();
+                    BigDecimal sum = activeRows.stream()
                             .map(Venta::getTotal)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal avg = activeRows.isEmpty()
+                            ? BigDecimal.ZERO
+                            : sum.divide(BigDecimal.valueOf(activeRows.size()), 2, RoundingMode.HALF_UP);
+
                     filteredTotalLabel.setText("Total filtrado: " + CurrencyFormatter.format(sum) + " (" + rows.size() + ")");
+                    summaryTotalVal.setText(CurrencyFormatter.format(sum));
+                    summaryCountVal.setText(String.valueOf(activeRows.size()));
+                    summaryAvgVal.setText(CurrencyFormatter.format(avg));
                     sectionStatusLabel.setText("Mostrando " + rows.size() + " venta(s).");
                 },
                 ex -> sectionStatusLabel.setText("Error al cargar ventas: " + ex.getMessage())
@@ -452,7 +661,8 @@ public class MetricasView extends VBox {
                     List<CategoryValuePoint> top = (List<CategoryValuePoint>) bundle.get(2);
                     @SuppressWarnings("unchecked")
                     List<ProductProfitPoint> topProfit = (List<ProductProfitPoint>) bundle.get(3);
-                    chartsPane.updateCharts(daily, byMethod, top, topProfit);
+                    updatePrimaryCharts(daily, byMethod);
+                    chartsPane.updateSecondaryCharts(top, topProfit);
                 },
                 ex -> sectionStatusLabel.setText("Error al cargar gráficos: " + ex.getMessage())
         );
@@ -556,15 +766,16 @@ public class MetricasView extends VBox {
     }
 
     private VBox createBaseKpiCard() {
-        VBox card = new VBox(6);
+        VBox card = new VBox(5);
         card.getStyleClass().add("kpi-card");
-        card.setPrefWidth(175);
+        card.setPadding(new Insets(12, 14, 12, 14));
+        card.setPrefWidth(165);
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
     private StackPane createIconBox(String glyph, String bgHex, String fgHex) {
-        StackPane box = new StackPane(GlyphFactory.create(glyph, 16, fgHex));
+        StackPane box = new StackPane(GlyphFactory.create(glyph, 15, fgHex));
         box.getStyleClass().add("kpi-icon-box");
         box.setStyle("-fx-background-color: " + bgHex + ";");
         return box;
@@ -573,7 +784,7 @@ public class MetricasView extends VBox {
     private Label mutedLabel(String text) {
         Label lbl = new Label(text);
         lbl.getStyleClass().add("muted-text");
-        lbl.setStyle("-fx-font-size: 12px;");
+        lbl.setStyle("-fx-font-size: 11.5px;");
         return lbl;
     }
 }

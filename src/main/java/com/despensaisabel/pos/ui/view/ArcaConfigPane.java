@@ -11,6 +11,7 @@ import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.CurrencyFormatter;
 import com.despensaisabel.pos.ui.util.FormLabelFactory;
 import com.despensaisabel.pos.ui.util.NumericFieldHelper;
+import com.despensaisabel.pos.ui.util.ToggleSwitch;
 import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -47,7 +48,9 @@ public class ArcaConfigPane extends VBox {
 
     private final AppStateController controller;
 
-    private final CheckBox enabledCheck = new CheckBox("Activar Facturación Electrónica ARCA (gratuita vía SOAP directo)");
+    private final ToggleSwitch arcaMasterSwitch = new ToggleSwitch();
+    private final Label switchBadgeLabel = new Label("DESACTIVADO");
+    private final Label switchDescLabel = new Label("");
     private final CheckBox billByDefaultCheck = new CheckBox("Facturar automáticamente al presionar Cobrar en el POS");
     private final ComboBox<ArcaEnvironment> envCombo = new ComboBox<>(FXCollections.observableArrayList(ArcaEnvironment.values()));
     private final ComboBox<ArcaCondicionIvaEmisor> condIvaCombo = new ComboBox<>(FXCollections.observableArrayList(ArcaCondicionIvaEmisor.values()));
@@ -63,10 +66,14 @@ public class ArcaConfigPane extends VBox {
     private final TextField keyPathField = new TextField();
     private final PasswordField certPasswordField = new PasswordField();
 
+    private final Button testBtn = new Button("Probar Conexión con ARCA");
+    private final Button retryBtn = new Button("Reintentar Pendientes Ahora");
+
     private final Label feedbackLabel = new Label("");
     private final Label testResultLabel = new Label("");
     private final Label pendingHeaderLabel = new Label("Comprobantes pendientes de sincronización (0)");
     private final ObservableList<ArcaPendingInvoice> pendingItems = FXCollections.observableArrayList();
+    private boolean suppressSwitchListener;
 
     public ArcaConfigPane(AppStateController controller) {
         this.controller = controller;
@@ -74,9 +81,10 @@ public class ArcaConfigPane extends VBox {
         setPadding(new Insets(4, 0, 0, 0));
 
         VBox content = new VBox(16,
-                buildOnboardingGuideCard(),
+                buildMasterSwitchCard(),
                 buildConfigFormCard(),
-                buildOfflineQueueCard()
+                buildOfflineQueueCard(),
+                buildOnboardingGuideCard()
         );
         content.setPadding(new Insets(2, 6, 12, 2));
 
@@ -86,6 +94,84 @@ public class ArcaConfigPane extends VBox {
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
         getChildren().add(scroll);
+        updateSwitchAppearance(false);
+        arcaMasterSwitch.selectedProperty().addListener((obs, oldVal, newVal) -> {
+            if (!suppressSwitchListener) {
+                handleMasterSwitchToggled(Boolean.TRUE.equals(newVal));
+            }
+        });
+    }
+
+    private VBox buildMasterSwitchCard() {
+        VBox card = new VBox(8);
+        card.getStyleClass().add("pos-inner-card");
+        card.setPadding(new Insets(16, 18, 16, 18));
+
+        Label title = new Label("Integración con ARCA (Facturación Electrónica)");
+        title.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        title.setWrapText(true);
+
+        switchBadgeLabel.setMinWidth(Region.USE_PREF_SIZE);
+
+        HBox titleRow = new HBox(10, title, switchBadgeLabel);
+        titleRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleRow, Priority.ALWAYS);
+
+        switchDescLabel.getStyleClass().add("muted-text");
+        switchDescLabel.setStyle("-fx-font-size: 12px;");
+        switchDescLabel.setWrapText(true);
+
+        VBox leftInfo = new VBox(4, titleRow, switchDescLabel);
+        HBox.setHgrow(leftInfo, Priority.ALWAYS);
+
+        HBox topRow = new HBox(16, leftInfo, arcaMasterSwitch);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        card.getChildren().add(topRow);
+        return card;
+    }
+
+    private void updateSwitchAppearance(boolean enabled) {
+        if (enabled) {
+            switchBadgeLabel.setText("ACTIVADO");
+            switchBadgeLabel.getStyleClass().setAll("badge-alert-ok");
+            switchDescLabel.setText("Encendido: el Punto de Venta emite comprobantes electrónicos, solicita CAE y sincroniza con ARCA.");
+        } else {
+            switchBadgeLabel.setText("DESACTIVADO");
+            switchBadgeLabel.getStyleClass().setAll("badge-stock-out");
+            switchDescLabel.setText("Apagado: no se conecta con ARCA ni envía facturas. El Punto de Venta sigue funcionando normalmente sin emitir comprobantes fiscales.");
+        }
+        testBtn.setDisable(!enabled);
+        retryBtn.setDisable(!enabled);
+        billByDefaultCheck.setDisable(!enabled);
+    }
+
+    private void handleMasterSwitchToggled(boolean enabled) {
+        updateSwitchAppearance(enabled);
+        if (!enabled) {
+            AsyncRunner.runVoid(
+                    () -> controller.getServices().getArcaBillingService().setIntegrationEnabled(false),
+                    () -> {
+                        setFeedback("Integración con ARCA desactivada. El Punto de Venta seguirá operando normalmente sin enviar datos a ARCA.", false);
+                        controller.setStatus("ARCA desactivado (modo ventas locales sin facturación).");
+                        controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
+                        controller.notifyDataChanged();
+                    },
+                    ex -> setFeedback("Error al desactivar ARCA: " + ex.getMessage(), true)
+            );
+        } else {
+            AsyncRunner.runVoid(
+                    () -> controller.getServices().getArcaBillingService().setIntegrationEnabled(true),
+                    () -> {
+                        setFeedback("Integración con ARCA activada. El Punto de Venta ya puede emitir facturas electrónicas.", false);
+                        controller.setStatus("ARCA activado.");
+                        controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
+                        controller.notifyDataChanged();
+                    },
+                    ex -> setFeedback("Interruptor encendido: " + ex.getMessage()
+                            + " Completá los datos abajo y tocá 'Guardar Configuración ARCA'.", true)
+            );
+        }
     }
 
     public void refresh() {
@@ -172,10 +258,9 @@ public class ArcaConfigPane extends VBox {
         Label title = new Label("Datos que debés completar para Facturación ARCA");
         title.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
 
-        enabledCheck.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
         billByDefaultCheck.setStyle("-fx-font-size: 12.5px;");
 
-        VBox togglesBox = new VBox(6, enabledCheck, billByDefaultCheck);
+        VBox togglesBox = new VBox(6, billByDefaultCheck);
 
         GridPane grid = new GridPane();
         grid.setHgap(16);
@@ -276,7 +361,6 @@ public class ArcaConfigPane extends VBox {
         saveBtn.getStyleClass().add("primary-button");
         saveBtn.setOnAction(e -> handleSaveConfig());
 
-        Button testBtn = new Button("Probar Conexión con ARCA");
         testBtn.getStyleClass().add("rounded-button");
         testBtn.setOnAction(e -> handleTestConnection());
 
@@ -299,7 +383,6 @@ public class ArcaConfigPane extends VBox {
         desc.setStyle("-fx-font-size: 11.5px;");
         desc.setWrapText(true);
 
-        Button retryBtn = new Button("Reintentar Pendientes Ahora");
         retryBtn.getStyleClass().add("pos-secondary-button");
         UiButtonHelper.noTruncate(retryBtn);
         retryBtn.setOnAction(e -> handleRetryPendingQueue());
@@ -356,7 +439,13 @@ public class ArcaConfigPane extends VBox {
     }
 
     private void populateConfig(ArcaConfig cfg) {
-        enabledCheck.setSelected(cfg.isHabilitado());
+        suppressSwitchListener = true;
+        try {
+            arcaMasterSwitch.setSelectedQuiet(cfg.isHabilitado());
+            updateSwitchAppearance(cfg.isHabilitado());
+        } finally {
+            suppressSwitchListener = false;
+        }
         billByDefaultCheck.setSelected(cfg.isFacturarPorDefecto());
         envCombo.setValue(cfg.getAmbiente());
         condIvaCombo.setValue(cfg.getCondicionIvaEmisor());
@@ -373,7 +462,7 @@ public class ArcaConfigPane extends VBox {
 
     private ArcaConfig readConfigFromForm() {
         ArcaConfig cfg = new ArcaConfig();
-        cfg.setHabilitado(enabledCheck.isSelected());
+        cfg.setHabilitado(arcaMasterSwitch.isSelected());
         cfg.setFacturarPorDefecto(billByDefaultCheck.isSelected());
         cfg.setAmbiente(envCombo.getValue() != null ? envCombo.getValue() : ArcaEnvironment.HOMOLOGACION);
         cfg.setCondicionIvaEmisor(condIvaCombo.getValue() != null
@@ -472,6 +561,7 @@ public class ArcaConfigPane extends VBox {
                 () -> {
                     setFeedback("Configuración de Facturación ARCA guardada correctamente.", false);
                     controller.setStatus("Configuración ARCA guardada.");
+                    controller.getServices().getArcaRetryScheduler().notifyPendingCountNow();
                     controller.notifyDataChanged();
                 },
                 ex -> setFeedback(ex.getMessage(), true)

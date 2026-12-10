@@ -34,7 +34,6 @@ public class SqlServerProductDao implements ProductDao {
                 SELECT
                     p.Id,
                     p.Barcode,
-                    p.InternalCode,
                     p.Name,
                     p.SalePrice,
                     p.CostPrice,
@@ -52,7 +51,6 @@ public class SqlServerProductDao implements ProductDao {
                    OR CAST(p.Id AS NVARCHAR(20)) LIKE ?
                    OR p.Name LIKE ?
                    OR p.Barcode LIKE ?
-                   OR p.InternalCode LIKE ?
                    OR c.Name LIKE ?
                    OR ISNULL(b.Name, N'') LIKE ?
                 ORDER BY p.Name;
@@ -67,7 +65,6 @@ public class SqlServerProductDao implements ProductDao {
             ps.setString(4, term);
             ps.setString(5, term);
             ps.setString(6, term);
-            ps.setString(7, term);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     results.add(mapProduct(rs));
@@ -86,7 +83,6 @@ public class SqlServerProductDao implements ProductDao {
                 SELECT TOP 1
                     p.Id,
                     p.Barcode,
-                    p.InternalCode,
                     p.Name,
                     p.SalePrice,
                     p.CostPrice,
@@ -101,15 +97,13 @@ public class SqlServerProductDao implements ProductDao {
                 INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
                 LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
                 WHERE CAST(p.Id AS NVARCHAR(20)) = ?
-                   OR LOWER(p.Barcode) = LOWER(?)
-                   OR LOWER(p.InternalCode) = LOWER(?);
+                   OR LOWER(p.Barcode) = LOWER(?);
                 """;
 
         try (Connection conn = databaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, trimmed);
             ps.setString(2, trimmed);
-            ps.setString(3, trimmed);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     return Optional.of(mapProduct(rs));
@@ -122,57 +116,27 @@ public class SqlServerProductDao implements ProductDao {
     }
 
     @Override
-    public String getNextInternalCode() {
-        String sql = "SELECT InternalCode, Id FROM dbo.Products;";
-        int maxNum = 0;
-        try (Connection conn = databaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                int idVal = rs.getInt("Id");
-                if (idVal > maxNum) {
-                    maxNum = idVal;
-                }
-                String code = rs.getString("InternalCode");
-                if (code != null) {
-                    String trimmed = code.trim();
-                    if (trimmed.matches("\\d{1,8}")) {
-                        int parsed = Integer.parseInt(trimmed);
-                        if (parsed > maxNum) {
-                            maxNum = parsed;
-                        }
-                    }
-                }
-            }
-            return String.format("%04d", maxNum + 1);
-        } catch (SQLException ex) {
-            return "0001";
-        }
-    }
-
-    @Override
     public void save(Product product) {
         if (product.getId() == 0) {
             String insertSql = """
-                    INSERT INTO dbo.Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    INSERT INTO dbo.Products (Barcode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """;
             try (Connection conn = databaseConfig.getConnection();
                  PreparedStatement ps = conn.prepareStatement(insertSql)) {
                 ps.setString(1, product.getBarcode());
-                ps.setString(2, product.getInternalCode());
-                ps.setString(3, product.getName());
-                ps.setBigDecimal(4, product.getSalePrice());
-                ps.setBigDecimal(5, product.getCostPrice());
-                ps.setBigDecimal(6, product.getStock());
-                ps.setBigDecimal(7, product.getMinStock());
-                ps.setInt(8, product.getCategoryId());
+                ps.setString(2, product.getName());
+                ps.setBigDecimal(3, product.getSalePrice());
+                ps.setBigDecimal(4, product.getCostPrice());
+                ps.setBigDecimal(5, product.getStock());
+                ps.setBigDecimal(6, product.getMinStock());
+                ps.setInt(7, product.getCategoryId());
                 if (product.getBrandId() != null) {
-                    ps.setInt(9, product.getBrandId());
+                    ps.setInt(8, product.getBrandId());
                 } else {
-                    ps.setNull(9, Types.INTEGER);
+                    ps.setNull(8, Types.INTEGER);
                 }
-                ps.setString(10, product.getUnitType());
+                ps.setString(9, product.getUnitType());
                 ps.executeUpdate();
             } catch (SQLException ex) {
                 throw new DataAccessException("Error al crear el producto: " + ex.getMessage(), ex);
@@ -183,7 +147,6 @@ public class SqlServerProductDao implements ProductDao {
         String updateSql = """
                 UPDATE dbo.Products
                 SET Barcode = ?,
-                    InternalCode = ?,
                     Name = ?,
                     SalePrice = ?,
                     CostPrice = ?,
@@ -197,20 +160,19 @@ public class SqlServerProductDao implements ProductDao {
         try (Connection conn = databaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(updateSql)) {
             ps.setString(1, product.getBarcode());
-            ps.setString(2, product.getInternalCode());
-            ps.setString(3, product.getName());
-            ps.setBigDecimal(4, product.getSalePrice());
-            ps.setBigDecimal(5, product.getCostPrice());
-            ps.setBigDecimal(6, product.getStock());
-            ps.setBigDecimal(7, product.getMinStock());
-            ps.setInt(8, product.getCategoryId());
+            ps.setString(2, product.getName());
+            ps.setBigDecimal(3, product.getSalePrice());
+            ps.setBigDecimal(4, product.getCostPrice());
+            ps.setBigDecimal(5, product.getStock());
+            ps.setBigDecimal(6, product.getMinStock());
+            ps.setInt(7, product.getCategoryId());
             if (product.getBrandId() != null) {
-                ps.setInt(9, product.getBrandId());
+                ps.setInt(8, product.getBrandId());
             } else {
-                ps.setNull(9, Types.INTEGER);
+                ps.setNull(8, Types.INTEGER);
             }
-            ps.setString(10, product.getUnitType());
-            ps.setInt(11, product.getId());
+            ps.setString(9, product.getUnitType());
+            ps.setInt(10, product.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new DataAccessException("Error al actualizar el producto: " + ex.getMessage(), ex);
@@ -254,8 +216,8 @@ public class SqlServerProductDao implements ProductDao {
                 WHERE Id = ?;
                 """;
         String insertProduct = """
-                INSERT INTO dbo.Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, CategoryId, UnitType)
-                VALUES (?, ?, ?, ?, ?, 0, ?, N'Unidad');
+                INSERT INTO dbo.Products (Barcode, Name, SalePrice, CostPrice, Stock, CategoryId, UnitType)
+                VALUES (?, ?, ?, ?, 0, ?, N'Unidad');
                 """;
 
         int importedProducts = 0;
@@ -287,11 +249,10 @@ public class SqlServerProductDao implements ProductDao {
                     } else {
                         try (PreparedStatement ps = conn.prepareStatement(insertProduct)) {
                             ps.setString(1, row.barcode() == null ? "" : row.barcode());
-                            ps.setString(2, String.valueOf(row.id()));
-                            ps.setString(3, row.name());
-                            ps.setBigDecimal(4, row.salePrice());
-                            ps.setBigDecimal(5, row.costPrice());
-                            ps.setInt(6, categoryId);
+                            ps.setString(2, row.name());
+                            ps.setBigDecimal(3, row.salePrice());
+                            ps.setBigDecimal(4, row.costPrice());
+                            ps.setInt(5, categoryId);
                             ps.executeUpdate();
                         }
                         importedProducts++;
@@ -469,7 +430,6 @@ public class SqlServerProductDao implements ProductDao {
         Product p = new Product();
         p.setId(rs.getInt("Id"));
         p.setBarcode(rs.getString("Barcode"));
-        p.setInternalCode(rs.getString("InternalCode"));
         p.setName(rs.getString("Name"));
         p.setSalePrice(rs.getBigDecimal("SalePrice"));
         p.setCostPrice(rs.getBigDecimal("CostPrice"));

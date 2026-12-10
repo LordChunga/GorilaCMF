@@ -112,6 +112,19 @@ public class ArcaBillingService {
                         + " | PtoVta: " + config.getPuntoVenta());
     }
 
+    public void setIntegrationEnabled(boolean enabled) {
+        ArcaConfig current = arcaDao.getConfig();
+        current.setHabilitado(enabled);
+        if (enabled) {
+            saveConfig(current);
+        } else {
+            arcaDao.saveConfig(current);
+            arcaDao.clearTokenCache();
+            auditService.record("ARCA_DESACTIVADO", "ArcaConfig",
+                    "Integración ARCA desactivada: el POS opera en modo local sin facturación electrónica.");
+        }
+    }
+
     public Path importFileToArcaDir(Path sourceFile, String prefix) {
         try {
             Path targetDir = AppPaths.getArcaDir();
@@ -131,6 +144,10 @@ public class ArcaBillingService {
     }
 
     public ArcaConnectionTestResult testConnection(ArcaConfig config) {
+        if (config == null || !config.isHabilitado()) {
+            return new ArcaConnectionTestResult(false, false, false, 0L,
+                    "La integración con ARCA está desactivada. Activá el interruptor superior para conectar con ARCA.");
+        }
         StringBuilder details = new StringBuilder();
         boolean wsaaOk = false;
         boolean wsfeOk = false;

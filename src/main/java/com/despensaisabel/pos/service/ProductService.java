@@ -38,14 +38,7 @@ public class ProductService {
         return productDao.findByCode(code.trim());
     }
 
-    public String getNextInternalCode() {
-        return productDao.getNextInternalCode();
-    }
-
     public void saveProduct(Product product) {
-        if (product != null && product.getId() == 0 && product.getInternalCode().isBlank()) {
-            product.setInternalCode(productDao.getNextInternalCode());
-        }
         validateProduct(product);
         boolean isUpdate = product.getId() > 0;
         productDao.save(product);
@@ -117,9 +110,6 @@ public class ProductService {
         }
         if (product.getBarcode().isBlank()) {
             throw new ServiceException("El código de barras es obligatorio.");
-        }
-        if (product.getInternalCode().isBlank()) {
-            throw new ServiceException("El código interno es obligatorio.");
         }
         if (product.getName().isBlank()) {
             throw new ServiceException("El nombre del producto es obligatorio.");

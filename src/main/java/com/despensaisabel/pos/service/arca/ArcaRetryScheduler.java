@@ -1,6 +1,7 @@
 package com.despensaisabel.pos.service.arca;
 
 import com.despensaisabel.pos.config.AppPaths;
+import com.despensaisabel.pos.model.ArcaConfig;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -37,6 +38,11 @@ public class ArcaRetryScheduler {
         IntConsumer listener = this.pendingCountListener;
         if (listener != null) {
             try {
+                ArcaConfig cfg = billingService.getConfig();
+                if (cfg == null || !cfg.isHabilitado()) {
+                    listener.accept(0);
+                    return;
+                }
                 listener.accept(billingService.countPendingInvoices());
             } catch (Exception ignored) {
             }
@@ -52,6 +58,11 @@ public class ArcaRetryScheduler {
 
     private void runCycleSafe() {
         try {
+            ArcaConfig cfg = billingService.getConfig();
+            if (cfg == null || !cfg.isConfiguredForBilling()) {
+                notifyPendingCountNow();
+                return;
+            }
             int pendingBefore = billingService.countPendingInvoices();
             if (pendingBefore > 0) {
                 int synced = billingService.processPendingQueue(false);

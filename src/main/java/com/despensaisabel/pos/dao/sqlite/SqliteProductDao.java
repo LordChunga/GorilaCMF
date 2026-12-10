@@ -33,7 +33,7 @@ public class SqliteProductDao implements ProductDao {
         String term = "%" + search + "%";
         String sql = """
                 SELECT
-                    p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
+                    p.Id, p.Barcode, p.Name, p.SalePrice, p.CostPrice,
                     p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName,
                     p.BrandId, COALESCE(b.Name, '') AS BrandName, p.UnitType
                 FROM Products p
@@ -43,7 +43,6 @@ public class SqliteProductDao implements ProductDao {
                    OR CAST(p.Id AS TEXT) LIKE ?
                    OR p.Name LIKE ?
                    OR p.Barcode LIKE ?
-                   OR p.InternalCode LIKE ?
                    OR c.Name LIKE ?
                    OR COALESCE(b.Name, '') LIKE ?
                 ORDER BY p.Name COLLATE NOCASE;
@@ -58,7 +57,6 @@ public class SqliteProductDao implements ProductDao {
             ps.setString(4, term);
             ps.setString(5, term);
             ps.setString(6, term);
-            ps.setString(7, term);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     results.add(mapProduct(rs));
@@ -75,7 +73,7 @@ public class SqliteProductDao implements ProductDao {
         String trimmed = code == null ? "" : code.trim();
         String sql = """
                 SELECT
-                    p.Id, p.Barcode, p.InternalCode, p.Name, p.SalePrice, p.CostPrice,
+                    p.Id, p.Barcode, p.Name, p.SalePrice, p.CostPrice,
                     p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName,
                     p.BrandId, COALESCE(b.Name, '') AS BrandName, p.UnitType
                 FROM Products p
@@ -83,14 +81,12 @@ public class SqliteProductDao implements ProductDao {
                 LEFT JOIN Brands b ON b.Id = p.BrandId
                 WHERE CAST(p.Id AS TEXT) = ?
                    OR p.Barcode = ? COLLATE NOCASE
-                   OR p.InternalCode = ? COLLATE NOCASE
                 LIMIT 1;
                 """;
         try (Connection conn = databaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, trimmed);
             ps.setString(2, trimmed);
-            ps.setString(3, trimmed);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? Optional.of(mapProduct(rs)) : Optional.empty();
             }
@@ -100,57 +96,27 @@ public class SqliteProductDao implements ProductDao {
     }
 
     @Override
-    public String getNextInternalCode() {
-        String sql = "SELECT InternalCode, Id FROM Products;";
-        int maxNum = 0;
-        try (Connection conn = databaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                int idVal = rs.getInt("Id");
-                if (idVal > maxNum) {
-                    maxNum = idVal;
-                }
-                String code = rs.getString("InternalCode");
-                if (code != null) {
-                    String trimmed = code.trim();
-                    if (trimmed.matches("\\d{1,8}")) {
-                        int parsed = Integer.parseInt(trimmed);
-                        if (parsed > maxNum) {
-                            maxNum = parsed;
-                        }
-                    }
-                }
-            }
-            return String.format("%04d", maxNum + 1);
-        } catch (SQLException ex) {
-            return "0001";
-        }
-    }
-
-    @Override
     public void save(Product product) {
         if (product.getId() == 0) {
             String insertSql = """
-                    INSERT INTO Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    INSERT INTO Products (Barcode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """;
             try (Connection conn = databaseConfig.getConnection();
                  PreparedStatement ps = conn.prepareStatement(insertSql)) {
                 ps.setString(1, product.getBarcode());
-                ps.setString(2, product.getInternalCode());
-                ps.setString(3, product.getName());
-                ps.setDouble(4, product.getSalePrice().doubleValue());
-                ps.setDouble(5, product.getCostPrice().doubleValue());
-                ps.setDouble(6, product.getStock().doubleValue());
-                ps.setDouble(7, product.getMinStock().doubleValue());
-                ps.setInt(8, product.getCategoryId());
+                ps.setString(2, product.getName());
+                ps.setDouble(3, product.getSalePrice().doubleValue());
+                ps.setDouble(4, product.getCostPrice().doubleValue());
+                ps.setDouble(5, product.getStock().doubleValue());
+                ps.setDouble(6, product.getMinStock().doubleValue());
+                ps.setInt(7, product.getCategoryId());
                 if (product.getBrandId() != null) {
-                    ps.setInt(9, product.getBrandId());
+                    ps.setInt(8, product.getBrandId());
                 } else {
-                    ps.setNull(9, Types.INTEGER);
+                    ps.setNull(8, Types.INTEGER);
                 }
-                ps.setString(10, product.getUnitType());
+                ps.setString(9, product.getUnitType());
                 ps.executeUpdate();
             } catch (SQLException ex) {
                 throw new DataAccessException("Error al crear el producto: " + ex.getMessage(), ex);
@@ -160,27 +126,26 @@ public class SqliteProductDao implements ProductDao {
 
         String updateSql = """
                 UPDATE Products
-                SET Barcode = ?, InternalCode = ?, Name = ?, SalePrice = ?, CostPrice = ?,
+                SET Barcode = ?, Name = ?, SalePrice = ?, CostPrice = ?,
                     Stock = ?, MinStock = ?, CategoryId = ?, BrandId = ?, UnitType = ?
                 WHERE Id = ?;
                 """;
         try (Connection conn = databaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(updateSql)) {
             ps.setString(1, product.getBarcode());
-            ps.setString(2, product.getInternalCode());
-            ps.setString(3, product.getName());
-            ps.setDouble(4, product.getSalePrice().doubleValue());
-            ps.setDouble(5, product.getCostPrice().doubleValue());
-            ps.setDouble(6, product.getStock().doubleValue());
-            ps.setDouble(7, product.getMinStock().doubleValue());
-            ps.setInt(8, product.getCategoryId());
+            ps.setString(2, product.getName());
+            ps.setDouble(3, product.getSalePrice().doubleValue());
+            ps.setDouble(4, product.getCostPrice().doubleValue());
+            ps.setDouble(5, product.getStock().doubleValue());
+            ps.setDouble(6, product.getMinStock().doubleValue());
+            ps.setInt(7, product.getCategoryId());
             if (product.getBrandId() != null) {
-                ps.setInt(9, product.getBrandId());
+                ps.setInt(8, product.getBrandId());
             } else {
-                ps.setNull(9, Types.INTEGER);
+                ps.setNull(8, Types.INTEGER);
             }
-            ps.setString(10, product.getUnitType());
-            ps.setInt(11, product.getId());
+            ps.setString(9, product.getUnitType());
+            ps.setInt(10, product.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new DataAccessException("Error al actualizar el producto: " + ex.getMessage(), ex);
@@ -220,8 +185,8 @@ public class SqliteProductDao implements ProductDao {
         String insertCategory = "INSERT INTO Categories (Name) VALUES (?);";
         String updateProduct = "UPDATE Products SET Barcode = ?, Name = ?, SalePrice = ?, CostPrice = ?, CategoryId = ? WHERE Id = ?;";
         String insertProduct = """
-                INSERT INTO Products (Barcode, InternalCode, Name, SalePrice, CostPrice, Stock, CategoryId, UnitType)
-                VALUES (?, ?, ?, ?, ?, 0, ?, 'Unidad');
+                INSERT INTO Products (Barcode, Name, SalePrice, CostPrice, Stock, CategoryId, UnitType)
+                VALUES (?, ?, ?, ?, 0, ?, 'Unidad');
                 """;
 
         int importedProducts = 0;
@@ -250,11 +215,10 @@ public class SqliteProductDao implements ProductDao {
                     } else {
                         try (PreparedStatement ps = conn.prepareStatement(insertProduct)) {
                             ps.setString(1, row.barcode() == null ? "" : row.barcode());
-                            ps.setString(2, String.valueOf(row.id()));
-                            ps.setString(3, row.name());
-                            ps.setDouble(4, row.salePrice().doubleValue());
-                            ps.setDouble(5, row.costPrice().doubleValue());
-                            ps.setInt(6, categoryId);
+                            ps.setString(2, row.name());
+                            ps.setDouble(3, row.salePrice().doubleValue());
+                            ps.setDouble(4, row.costPrice().doubleValue());
+                            ps.setInt(5, categoryId);
                             ps.executeUpdate();
                         }
                     }
@@ -429,7 +393,6 @@ public class SqliteProductDao implements ProductDao {
         Product p = new Product();
         p.setId(rs.getInt("Id"));
         p.setBarcode(rs.getString("Barcode"));
-        p.setInternalCode(rs.getString("InternalCode"));
         p.setName(rs.getString("Name"));
         p.setSalePrice(SqliteDateUtil.getDecimal(rs, "SalePrice"));
         p.setCostPrice(SqliteDateUtil.getDecimal(rs, "CostPrice"));

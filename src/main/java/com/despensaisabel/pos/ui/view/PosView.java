@@ -7,6 +7,7 @@ import com.despensaisabel.pos.model.Client;
 import com.despensaisabel.pos.model.HeldSale;
 import com.despensaisabel.pos.model.PaymentEntry;
 import com.despensaisabel.pos.model.PaymentMethod;
+import com.despensaisabel.pos.model.PosCartTabSession;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.SaleConfirmationRequest;
 import com.despensaisabel.pos.model.SaleConfirmationResult;
@@ -42,6 +43,7 @@ import javafx.scene.control.Separator;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.ColumnConstraints;
@@ -62,7 +64,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-public class PosView extends HBox {
+public class PosView extends VBox {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
@@ -72,6 +74,13 @@ public class PosView extends HBox {
     private final ObservableList<Client> filteredClients = FXCollections.observableArrayList();
     private final List<CartItem> cartItems = new ArrayList<>();
     private final List<HeldSale> heldSales = new ArrayList<>();
+
+    // Chrome-style parallel cart tabs (Venta 1, Venta 2, Venta 3, ...)
+    private final List<PosCartTabSession> cartTabs = new ArrayList<>();
+    private int activeCartTabIndex = 0;
+    private int nextCartTabNumber = 1;
+    private boolean switchingCartTab;
+    private final HBox chromeTabsBox = new HBox(4);
 
     private final TextField searchField = new TextField();
     private final TableView<Product> resultsTable = new TableView<>(searchResults);
@@ -128,14 +137,192 @@ public class PosView extends HBox {
 
     public PosView(AppStateController controller) {
         this.controller = controller;
-        setSpacing(16);
+        setSpacing(10);
+
+        cartTabs.add(new PosCartTabSession(nextCartTabNumber++, true));
+        HBox chromeTabStrip = buildChromeTabBar();
 
         VBox leftColumn = buildLeftColumn();
         HBox.setHgrow(leftColumn, Priority.ALWAYS);
 
         VBox rightColumn = buildRightColumn();
 
-        getChildren().addAll(leftColumn, rightColumn);
+        HBox workspaceRow = new HBox(16, leftColumn, rightColumn);
+        VBox.setVgrow(workspaceRow, Priority.ALWAYS);
+
+        getChildren().addAll(chromeTabStrip, workspaceRow);
+        rebuildChromeTabs();
+        refreshCartUi();
+    }
+
+    private HBox buildChromeTabBar() {
+        chromeTabsBox.setAlignment(Pos.BOTTOM_LEFT);
+
+        Button addTabBtn = new Button("+");
+        addTabBtn.getStyleClass().add("chrome-tab-add");
+        addTabBtn.setTooltip(new Tooltip("Nueva pestaña de venta paralela"));
+        addTabBtn.setOnAction(e -> addNewCartTab());
+        HBox.setMargin(addTabBtn, new Insets(0, 0, 4, 6));
+
+        HBox tabStripContent = new HBox(2, chromeTabsBox, addTabBtn);
+        tabStripContent.setAlignment(Pos.BOTTOM_LEFT);
+
+        ScrollPane tabScroll = new ScrollPane(tabStripContent);
+        tabScroll.setFitToHeight(true);
+        tabScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        tabScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        tabScroll.setPannable(true);
+        tabScroll.setMinHeight(42);
+        tabScroll.setPrefHeight(42);
+        tabScroll.setMaxHeight(42);
+        HBox.setHgrow(tabScroll, Priority.ALWAYS);
+
+        HBox strip = new HBox(tabScroll);
+        strip.getStyleClass().add("chrome-tab-strip");
+        strip.setAlignment(Pos.BOTTOM_LEFT);
+        return strip;
+    }
+
+    private void rebuildChromeTabs() {
+        chromeTabsBox.getChildren().clear();
+        boolean showClose = cartTabs.size() > 1;
+
+        for (int i = 0; i < cartTabs.size(); i++) {
+            final int tabIdx = i;
+            PosCartTabSession session = cartTabs.get(i);
+            boolean isActive = (i == activeCartTabIndex);
+            int itemCount = isActive ? cartItems.size() : session.getItems().size();
+
+            Label titleLbl = new Label(session.getTitle());
+            titleLbl.getStyleClass().add("chrome-tab-label");
+            titleLbl.setMinWidth(Region.USE_PREF_SIZE);
+
+            HBox tabNode = new HBox(7, titleLbl);
+            tabNode.setAlignment(Pos.CENTER_LEFT);
+            tabNode.getStyleClass().add("chrome-tab");
+            if (isActive) {
+                tabNode.getStyleClass().add("chrome-tab-active");
+            }
+
+            if (itemCount > 0) {
+                Label countBadge = new Label(String.valueOf(itemCount));
+                countBadge.getStyleClass().add("chrome-tab-count");
+                countBadge.setMinWidth(Region.USE_PREF_SIZE);
+                tabNode.getChildren().add(countBadge);
+            }
+
+            if (showClose) {
+                Button closeTabBtn = new Button("\u00D7");
+                closeTabBtn.getStyleClass().add("chrome-tab-close");
+                closeTabBtn.setTooltip(new Tooltip("Cerrar " + session.getTitle()));
+                closeTabBtn.setOnAction(ev -> {
+                    ev.consume();
+                    closeCartTab(tabIdx);
+                });
+                tabNode.getChildren().add(closeTabBtn);
+            }
+
+            tabNode.setOnMouseClicked(ev -> {
+                if (tabIdx != activeCartTabIndex) {
+                    switchToCartTab(tabIdx);
+                }
+            });
+
+            chromeTabsBox.getChildren().add(tabNode);
+        }
+    }
+
+    private void addNewCartTab() {
+        saveActiveCartTabState();
+        boolean defaultArca = arcaConfig != null && arcaConfig.isConfiguredForBilling() && arcaConfig.isFacturarPorDefecto();
+        PosCartTabSession created = new PosCartTabSession(nextCartTabNumber++, defaultArca);
+        cartTabs.add(created);
+        activeCartTabIndex = cartTabs.size() - 1;
+        loadCartTabState(created);
+        rebuildChromeTabs();
+        controller.setStatus(created.getTitle() + " abierta.");
+        focusSearchField();
+    }
+
+    private void switchToCartTab(int targetIndex) {
+        if (targetIndex < 0 || targetIndex >= cartTabs.size() || targetIndex == activeCartTabIndex) {
+            return;
+        }
+        saveActiveCartTabState();
+        activeCartTabIndex = targetIndex;
+        PosCartTabSession target = cartTabs.get(targetIndex);
+        loadCartTabState(target);
+        rebuildChromeTabs();
+        focusSearchField();
+    }
+
+    private void closeCartTab(int index) {
+        if (index < 0 || index >= cartTabs.size()) {
+            return;
+        }
+        if (cartTabs.size() <= 1) {
+            clearCart();
+            return;
+        }
+        if (index == activeCartTabIndex) {
+            cartTabs.remove(index);
+            activeCartTabIndex = Math.min(index, cartTabs.size() - 1);
+            loadCartTabState(cartTabs.get(activeCartTabIndex));
+        } else {
+            saveActiveCartTabState();
+            cartTabs.remove(index);
+            if (index < activeCartTabIndex) {
+                activeCartTabIndex--;
+            }
+        }
+        rebuildChromeTabs();
+        focusSearchField();
+    }
+
+    private void saveActiveCartTabState() {
+        if (activeCartTabIndex < 0 || activeCartTabIndex >= cartTabs.size()) {
+            return;
+        }
+        PosCartTabSession session = cartTabs.get(activeCartTabIndex);
+        session.getItems().clear();
+        session.getItems().addAll(cartItems);
+        session.setSelectedClient(selectedClient);
+        session.setPaymentMethod(selectedPaymentMethod);
+        session.setDiscountText(discountField.getText());
+        session.setDiscountType(discountTypeCombo.getValue());
+        session.setSurchargeText(surchargeField.getText());
+        session.setSurchargeType(surchargeTypeCombo.getValue());
+        session.setCashPaidText(cashPaidField.getText());
+        session.setBuyerDocText(buyerDocField.getText());
+        session.setEmitArca(emitArcaCheck.isSelected());
+    }
+
+    private void loadCartTabState(PosCartTabSession session) {
+        switchingCartTab = true;
+        try {
+            cartItems.clear();
+            cartItems.addAll(session.getItems());
+            setSelectedClient(session.getSelectedClient());
+            discountTypeCombo.setValue(session.getDiscountType());
+            discountField.setText(session.getDiscountText());
+            surchargeTypeCombo.setValue(session.getSurchargeType());
+            surchargeField.setText(session.getSurchargeText());
+            cashPaidField.setText(session.getCashPaidText());
+            buyerDocField.setText(session.getBuyerDocText());
+            boolean arcaActive = arcaConfig != null && arcaConfig.isConfiguredForBilling();
+            emitArcaCheck.setSelected(arcaActive && session.isEmitArca());
+            selectPaymentMethodInternal(session.getPaymentMethod(), false);
+            searchField.clear();
+            searchResults.clear();
+            resultsTable.setVisible(false);
+            resultsTable.setManaged(false);
+            clientSearchField.clear();
+            filteredClients.clear();
+            clientResultsList.setVisible(false);
+            clientResultsList.setManaged(false);
+        } finally {
+            switchingCartTab = false;
+        }
         refreshCartUi();
     }
 
@@ -296,12 +483,8 @@ public class PosView extends HBox {
         TableColumn<Product, String> nameCol = new TableColumn<>("Producto");
         nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getName()));
 
-        TableColumn<Product, String> codeCol = new TableColumn<>("Código");
-        codeCol.setPrefWidth(85);
-        codeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getInternalCode()));
-
         TableColumn<Product, String> barcodeCol = new TableColumn<>("Barras");
-        barcodeCol.setPrefWidth(110);
+        barcodeCol.setPrefWidth(115);
         barcodeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getBarcode()));
 
         TableColumn<Product, String> stockCol = new TableColumn<>("Stock");
@@ -313,7 +496,7 @@ public class PosView extends HBox {
         actionCol.setMinWidth(90);
         actionCol.setCellFactory(col -> new AddProductButtonCell(this::addProductToCart));
 
-        resultsTable.getColumns().addAll(List.of(idCol, nameCol, codeCol, barcodeCol, stockCol, actionCol));
+        resultsTable.getColumns().addAll(List.of(idCol, nameCol, barcodeCol, stockCol, actionCol));
 
         searchField.textProperty().addListener((obs, o, text) -> performLiveSearch(text));
         searchField.setOnKeyPressed(e -> {
@@ -719,7 +902,7 @@ public class PosView extends HBox {
     private CartItem createCartItem(Product product, BigDecimal quantity) {
         CartItem item = new CartItem();
         item.setProductId(product.getId());
-        item.setCode(!product.getBarcode().isBlank() ? product.getBarcode() : product.getInternalCode());
+        item.setCode(!product.getBarcode().isBlank() ? product.getBarcode() : ("#" + product.getId()));
         item.setName(product.getName());
         item.setUnitPrice(product.getSalePrice());
         item.setCostPrice(product.getCostPrice());
@@ -1062,6 +1245,10 @@ public class PosView extends HBox {
     }
 
     private void selectPaymentMethod(String method) {
+        selectPaymentMethodInternal(method, !switchingCartTab);
+    }
+
+    private void selectPaymentMethodInternal(String method, boolean applyDefaultSurcharge) {
         this.selectedPaymentMethod = method;
         activeMethodLabel.setText(method);
         for (Map.Entry<String, Button> entry : paymentButtons.entrySet()) {
@@ -1073,7 +1260,11 @@ public class PosView extends HBox {
         boolean isCash = PaymentMethod.EFECTIVO.getValue().equals(method);
         cashChangeBox.setVisible(isCash);
         cashChangeBox.setManaged(isCash);
-        applyConfiguredSurchargeForMethod(method);
+        if (applyDefaultSurcharge) {
+            applyConfiguredSurchargeForMethod(method);
+        } else {
+            refreshTotalsOnly();
+        }
         updateChangeCalculation();
     }
 
@@ -1115,6 +1306,12 @@ public class PosView extends HBox {
                     this::removeItem
             ));
         }
+        if (activeCartTabIndex >= 0 && activeCartTabIndex < cartTabs.size()) {
+            PosCartTabSession current = cartTabs.get(activeCartTabIndex);
+            current.getItems().clear();
+            current.getItems().addAll(cartItems);
+        }
+        rebuildChromeTabs();
         refreshTotalsOnly();
     }
 

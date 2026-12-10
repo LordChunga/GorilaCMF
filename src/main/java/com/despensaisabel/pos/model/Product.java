@@ -6,7 +6,6 @@ public class Product {
 
     private int id;
     private String barcode = "";
-    private String internalCode = "";
     private String name = "";
     private BigDecimal salePrice = BigDecimal.ZERO;
     private BigDecimal costPrice = BigDecimal.ZERO;
@@ -32,14 +31,6 @@ public class Product {
 
     public void setBarcode(String barcode) {
         this.barcode = barcode != null ? barcode : "";
-    }
-
-    public String getInternalCode() {
-        return internalCode;
-    }
-
-    public void setInternalCode(String internalCode) {
-        this.internalCode = internalCode != null ? internalCode : "";
     }
 
     public String getName() {

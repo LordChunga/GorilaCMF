@@ -6,6 +6,10 @@ import com.despensaisabel.pos.dao.ProductDao;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.ProductImportResult;
 import com.despensaisabel.pos.model.ProductImportRow;
+import com.despensaisabel.pos.model.PromoItem;
+import com.despensaisabel.pos.model.PromoPriceSummary;
+import com.despensaisabel.pos.model.PromoPricingMode;
+import com.despensaisabel.pos.service.PromoPricingCalculator;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -13,6 +17,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +48,11 @@ public class SqlServerProductDao implements ProductDao {
                     c.Name AS CategoryName,
                     p.BrandId,
                     ISNULL(b.Name, N'') AS BrandName,
-                    p.UnitType
+                    p.UnitType,
+                    p.IsPromo,
+                    p.PromoPricingMode,
+                    p.PromoDiscountPercent,
+                    p.PromoRoundingStep
                 FROM dbo.Products p
                 INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
                 LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
@@ -53,7 +62,7 @@ public class SqlServerProductDao implements ProductDao {
                    OR p.Barcode LIKE ?
                    OR c.Name LIKE ?
                    OR ISNULL(b.Name, N'') LIKE ?
-                ORDER BY p.Name;
+                ORDER BY p.IsPromo DESC, p.Name;
                 """;
 
         List<Product> results = new ArrayList<>();
@@ -70,9 +79,61 @@ public class SqlServerProductDao implements ProductDao {
                     results.add(mapProduct(rs));
                 }
             }
+            hydratePromos(conn, results);
             return results;
         } catch (SQLException ex) {
             throw new DataAccessException("Error al buscar productos: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public List<Product> findNonPromoProducts(String searchText) {
+        String search = searchText == null ? "" : searchText.trim();
+        String term = "%" + search + "%";
+        String sql = """
+                SELECT
+                    p.Id, p.Barcode, p.Name, p.SalePrice, p.CostPrice,
+                    p.Stock, p.MinStock, p.CategoryId, c.Name AS CategoryName,
+                    p.BrandId, ISNULL(b.Name, N'') AS BrandName, p.UnitType,
+                    p.IsPromo, p.PromoPricingMode, p.PromoDiscountPercent, p.PromoRoundingStep
+                FROM dbo.Products p
+                INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
+                LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
+                WHERE p.IsPromo = 0
+                  AND (? = N''
+                   OR CAST(p.Id AS NVARCHAR(20)) LIKE ?
+                   OR p.Name LIKE ?
+                   OR p.Barcode LIKE ?
+                   OR c.Name LIKE ?
+                   OR ISNULL(b.Name, N'') LIKE ?)
+                ORDER BY p.Name;
+                """;
+        List<Product> results = new ArrayList<>();
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, search);
+            ps.setString(2, term);
+            ps.setString(3, term);
+            ps.setString(4, term);
+            ps.setString(5, term);
+            ps.setString(6, term);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    results.add(mapProduct(rs));
+                }
+            }
+            return results;
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al listar productos simples: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public List<PromoItem> findPromoItems(int promoProductId) {
+        try (Connection conn = databaseConfig.getConnection()) {
+            return loadPromoItems(conn, promoProductId);
+        } catch (SQLException ex) {
+            throw new DataAccessException("Error al cargar componentes de la promoción: " + ex.getMessage(), ex);
         }
     }
 
@@ -92,7 +153,11 @@ public class SqlServerProductDao implements ProductDao {
                     c.Name AS CategoryName,
                     p.BrandId,
                     ISNULL(b.Name, N'') AS BrandName,
-                    p.UnitType
+                    p.UnitType,
+                    p.IsPromo,
+                    p.PromoPricingMode,
+                    p.PromoDiscountPercent,
+                    p.PromoRoundingStep
                 FROM dbo.Products p
                 INNER JOIN dbo.Categories c ON c.Id = p.CategoryId
                 LEFT JOIN dbo.Brands b ON b.Id = p.BrandId
@@ -106,7 +171,11 @@ public class SqlServerProductDao implements ProductDao {
             ps.setString(2, trimmed);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return Optional.of(mapProduct(rs));
+                    Product found = mapProduct(rs);
+                    if (found.isPromo()) {
+                        hydratePromos(conn, List.of(found));
+                    }
+                    return Optional.of(found);
                 }
                 return Optional.empty();
             }
@@ -117,75 +186,139 @@ public class SqlServerProductDao implements ProductDao {
 
     @Override
     public void save(Product product) {
-        if (product.getId() == 0) {
-            String insertSql = """
-                    INSERT INTO dbo.Products (Barcode, Name, SalePrice, CostPrice, Stock, MinStock, CategoryId, BrandId, UnitType)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-                    """;
-            try (Connection conn = databaseConfig.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(insertSql)) {
-                ps.setString(1, product.getBarcode());
-                ps.setString(2, product.getName());
-                ps.setBigDecimal(3, product.getSalePrice());
-                ps.setBigDecimal(4, product.getCostPrice());
-                ps.setBigDecimal(5, product.getStock());
-                ps.setBigDecimal(6, product.getMinStock());
-                ps.setInt(7, product.getCategoryId());
-                if (product.getBrandId() != null) {
-                    ps.setInt(8, product.getBrandId());
+        try (Connection conn = databaseConfig.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int productId = product.getId();
+                if (productId == 0) {
+                    String insertSql = """
+                            INSERT INTO dbo.Products (
+                                Barcode, Name, SalePrice, CostPrice, Stock, MinStock,
+                                CategoryId, BrandId, UnitType, IsPromo, PromoPricingMode,
+                                PromoDiscountPercent, PromoRoundingStep
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            """;
+                    try (PreparedStatement ps = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setString(1, product.getBarcode());
+                        ps.setString(2, product.getName());
+                        ps.setBigDecimal(3, product.getSalePrice());
+                        ps.setBigDecimal(4, product.getCostPrice());
+                        ps.setBigDecimal(5, product.getStock());
+                        ps.setBigDecimal(6, product.getMinStock());
+                        ps.setInt(7, product.getCategoryId());
+                        if (product.getBrandId() != null) {
+                            ps.setInt(8, product.getBrandId());
+                        } else {
+                            ps.setNull(8, Types.INTEGER);
+                        }
+                        ps.setString(9, product.getUnitType());
+                        ps.setBoolean(10, product.isPromo());
+                        ps.setString(11, product.getPromoPricingMode().getCode());
+                        ps.setBigDecimal(12, product.getPromoDiscountPercent());
+                        ps.setInt(13, product.getPromoRoundingStep());
+                        ps.executeUpdate();
+                        try (ResultSet keys = ps.getGeneratedKeys()) {
+                            if (keys.next()) {
+                                productId = keys.getInt(1);
+                                product.setId(productId);
+                            }
+                        }
+                    }
                 } else {
-                    ps.setNull(8, Types.INTEGER);
+                    String updateSql = """
+                            UPDATE dbo.Products
+                            SET Barcode = ?, Name = ?, SalePrice = ?, CostPrice = ?,
+                                Stock = ?, MinStock = ?, CategoryId = ?, BrandId = ?, UnitType = ?,
+                                IsPromo = ?, PromoPricingMode = ?, PromoDiscountPercent = ?, PromoRoundingStep = ?
+                            WHERE Id = ?;
+                            """;
+                    try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
+                        ps.setString(1, product.getBarcode());
+                        ps.setString(2, product.getName());
+                        ps.setBigDecimal(3, product.getSalePrice());
+                        ps.setBigDecimal(4, product.getCostPrice());
+                        ps.setBigDecimal(5, product.getStock());
+                        ps.setBigDecimal(6, product.getMinStock());
+                        ps.setInt(7, product.getCategoryId());
+                        if (product.getBrandId() != null) {
+                            ps.setInt(8, product.getBrandId());
+                        } else {
+                            ps.setNull(8, Types.INTEGER);
+                        }
+                        ps.setString(9, product.getUnitType());
+                        ps.setBoolean(10, product.isPromo());
+                        ps.setString(11, product.getPromoPricingMode().getCode());
+                        ps.setBigDecimal(12, product.getPromoDiscountPercent());
+                        ps.setInt(13, product.getPromoRoundingStep());
+                        ps.setInt(14, productId);
+                        ps.executeUpdate();
+                    }
                 }
-                ps.setString(9, product.getUnitType());
-                ps.executeUpdate();
-            } catch (SQLException ex) {
-                throw new DataAccessException("Error al crear el producto: " + ex.getMessage(), ex);
-            }
-            return;
-        }
 
-        String updateSql = """
-                UPDATE dbo.Products
-                SET Barcode = ?,
-                    Name = ?,
-                    SalePrice = ?,
-                    CostPrice = ?,
-                    Stock = ?,
-                    MinStock = ?,
-                    CategoryId = ?,
-                    BrandId = ?,
-                    UnitType = ?
-                WHERE Id = ?;
-                """;
-        try (Connection conn = databaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(updateSql)) {
-            ps.setString(1, product.getBarcode());
-            ps.setString(2, product.getName());
-            ps.setBigDecimal(3, product.getSalePrice());
-            ps.setBigDecimal(4, product.getCostPrice());
-            ps.setBigDecimal(5, product.getStock());
-            ps.setBigDecimal(6, product.getMinStock());
-            ps.setInt(7, product.getCategoryId());
-            if (product.getBrandId() != null) {
-                ps.setInt(8, product.getBrandId());
-            } else {
-                ps.setNull(8, Types.INTEGER);
+                if (product.isPromo() && productId > 0) {
+                    try (PreparedStatement delPs = conn.prepareStatement("DELETE FROM dbo.ProductPromoItems WHERE PromoProductId = ?;")) {
+                        delPs.setInt(1, productId);
+                        delPs.executeUpdate();
+                    }
+                    String insertItemSql = "INSERT INTO dbo.ProductPromoItems (PromoProductId, ComponentProductId, Quantity) VALUES (?, ?, ?);";
+                    try (PreparedStatement itemPs = conn.prepareStatement(insertItemSql)) {
+                        for (PromoItem item : product.getPromoItems()) {
+                            itemPs.setInt(1, productId);
+                            itemPs.setInt(2, item.getComponentProductId());
+                            itemPs.setBigDecimal(3, item.getQuantity());
+                            itemPs.addBatch();
+                        }
+                        itemPs.executeBatch();
+                    }
+                }
+
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
             }
-            ps.setString(9, product.getUnitType());
-            ps.setInt(10, product.getId());
-            ps.executeUpdate();
         } catch (SQLException ex) {
-            throw new DataAccessException("Error al actualizar el producto: " + ex.getMessage(), ex);
+            throw new DataAccessException("Error al guardar el producto: " + ex.getMessage(), ex);
         }
     }
 
     @Override
     public void deleteById(int productId) {
-        String sql = "DELETE FROM dbo.Products WHERE Id = ?;";
-        try (Connection conn = databaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, productId);
-            ps.executeUpdate();
+        String checkUsedInPromoSql = """
+                SELECT TOP 1 p.Name
+                FROM dbo.ProductPromoItems pi
+                INNER JOIN dbo.Products p ON p.Id = pi.PromoProductId
+                WHERE pi.ComponentProductId = ?;
+                """;
+        String deletePromoItemsSql = "DELETE FROM dbo.ProductPromoItems WHERE PromoProductId = ?;";
+        String deleteProductSql = "DELETE FROM dbo.Products WHERE Id = ?;";
+        try (Connection conn = databaseConfig.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(checkUsedInPromoSql)) {
+                ps.setInt(1, productId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        throw new DataAccessException(
+                                "No se puede eliminar este producto porque forma parte de la promoción '" + rs.getString(1) + "'.", null);
+                    }
+                }
+            }
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = conn.prepareStatement(deletePromoItemsSql)) {
+                    ps.setInt(1, productId);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement(deleteProductSql)) {
+                    ps.setInt(1, productId);
+                    ps.executeUpdate();
+                }
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        } catch (DataAccessException ex) {
+            throw ex;
         } catch (SQLException ex) {
             throw new DataAccessException("Error al eliminar el producto: " + ex.getMessage(), ex);
         }
@@ -271,7 +404,7 @@ public class SqlServerProductDao implements ProductDao {
 
     @Override
     public int countForBulkAdjust(Integer categoryId, Integer brandId) {
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM dbo.Products WHERE 1 = 1");
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM dbo.Products WHERE IsPromo = 0");
         List<Integer> params = new ArrayList<>();
         if (categoryId != null) {
             sql.append(" AND CategoryId = ?");
@@ -297,7 +430,7 @@ public class SqlServerProductDao implements ProductDao {
 
     @Override
     public int bulkAdjustPrices(Integer categoryId, Integer brandId, BigDecimal percent, int roundingStep, String motivo) {
-        StringBuilder selectSql = new StringBuilder("SELECT Id, Name, SalePrice FROM dbo.Products WHERE 1 = 1");
+        StringBuilder selectSql = new StringBuilder("SELECT Id, Name, SalePrice FROM dbo.Products WHERE IsPromo = 0");
         List<Integer> params = new ArrayList<>();
         if (categoryId != null) {
             selectSql.append(" AND CategoryId = ?");
@@ -441,6 +574,59 @@ public class SqlServerProductDao implements ProductDao {
         p.setBrandId(rs.wasNull() ? null : bid);
         p.setBrandName(rs.getString("BrandName"));
         p.setUnitType(rs.getString("UnitType"));
+        p.setPromo(rs.getBoolean("IsPromo"));
+        p.setPromoPricingMode(PromoPricingMode.fromCode(rs.getString("PromoPricingMode")));
+        p.setPromoDiscountPercent(rs.getBigDecimal("PromoDiscountPercent"));
+        p.setPromoRoundingStep(rs.getInt("PromoRoundingStep"));
         return p;
+    }
+
+    private void hydratePromos(Connection conn, List<Product> products) throws SQLException {
+        for (Product p : products) {
+            if (!p.isPromo()) {
+                continue;
+            }
+            List<PromoItem> items = loadPromoItems(conn, p.getId());
+            p.setPromoItems(items);
+            PromoPriceSummary summary = PromoPricingCalculator.calculate(
+                    items,
+                    p.getPromoPricingMode(),
+                    p.getSalePrice(),
+                    p.getPromoDiscountPercent(),
+                    p.getPromoRoundingStep());
+            p.setCostPrice(summary.costTotal());
+            p.setPromoRegularPrice(summary.regularPriceTotal());
+            p.setSalePrice(summary.finalSalePrice());
+            p.setStock(summary.availableStock());
+        }
+    }
+
+    private List<PromoItem> loadPromoItems(Connection conn, int promoProductId) throws SQLException {
+        String sql = """
+                SELECT pi.ComponentProductId, pi.Quantity,
+                       c.Name, c.UnitType, c.CostPrice, c.SalePrice, c.Stock
+                FROM dbo.ProductPromoItems pi
+                INNER JOIN dbo.Products c ON c.Id = pi.ComponentProductId
+                WHERE pi.PromoProductId = ?
+                ORDER BY c.Name;
+                """;
+        List<PromoItem> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, promoProductId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new PromoItem(
+                            rs.getInt("ComponentProductId"),
+                            rs.getString("Name"),
+                            rs.getString("UnitType"),
+                            rs.getBigDecimal("CostPrice"),
+                            rs.getBigDecimal("SalePrice"),
+                            rs.getBigDecimal("Stock"),
+                            rs.getBigDecimal("Quantity")
+                    ));
+                }
+            }
+        }
+        return list;
     }
 }

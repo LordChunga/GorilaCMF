@@ -481,7 +481,7 @@ public class PosView extends VBox {
         idCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().getId()));
 
         TableColumn<Product, String> nameCol = new TableColumn<>("Producto");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getName()));
+        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getDisplayNameWithBadge()));
 
         TableColumn<Product, String> barcodeCol = new TableColumn<>("Barras");
         barcodeCol.setPrefWidth(115);
@@ -903,12 +903,13 @@ public class PosView extends VBox {
         CartItem item = new CartItem();
         item.setProductId(product.getId());
         item.setCode(!product.getBarcode().isBlank() ? product.getBarcode() : ("#" + product.getId()));
-        item.setName(product.getName());
+        item.setName(product.isPromo() ? "[PROMO] " + product.getName() : product.getName());
         item.setUnitPrice(product.getSalePrice());
         item.setCostPrice(product.getCostPrice());
-        item.setUnitType(product.getUnitType());
+        item.setUnitType(product.isPromo() ? "Unidad" : product.getUnitType());
         item.setQuantity(quantity);
         item.setStockAvailable(product.getStock());
+        item.setPromo(product.isPromo());
         return item;
     }
 

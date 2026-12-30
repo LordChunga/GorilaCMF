@@ -107,7 +107,7 @@ class ArcaServicesTest {
                 .locations("classpath:db/migration/sqlite")
                 .load();
         var result = flyway.migrate();
-        assertEquals(3, result.migrationsExecuted);
+        assertEquals(4, result.migrationsExecuted);
 
         try (var conn = java.sql.DriverManager.getConnection(url);
              var stmt = conn.createStatement()) {

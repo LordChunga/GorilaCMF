@@ -1,6 +1,9 @@
 package com.despensaisabel.pos.model;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 public class Product {
 
@@ -16,6 +19,12 @@ public class Product {
     private Integer brandId;
     private String brandName = "";
     private String unitType = "Unidad";
+    private boolean promo;
+    private PromoPricingMode promoPricingMode = PromoPricingMode.FIXED;
+    private BigDecimal promoDiscountPercent = BigDecimal.ZERO;
+    private int promoRoundingStep = 10;
+    private BigDecimal promoRegularPrice = BigDecimal.ZERO;
+    private List<PromoItem> promoItems = new ArrayList<>();
 
     public int getId() {
         return id;
@@ -111,6 +120,72 @@ public class Product {
 
     public void setUnitType(String unitType) {
         this.unitType = (unitType != null && !unitType.isBlank()) ? unitType : "Unidad";
+    }
+
+    public boolean isPromo() {
+        return promo;
+    }
+
+    public void setPromo(boolean promo) {
+        this.promo = promo;
+    }
+
+    public PromoPricingMode getPromoPricingMode() {
+        return promoPricingMode != null ? promoPricingMode : PromoPricingMode.FIXED;
+    }
+
+    public void setPromoPricingMode(PromoPricingMode promoPricingMode) {
+        this.promoPricingMode = promoPricingMode != null ? promoPricingMode : PromoPricingMode.FIXED;
+    }
+
+    public BigDecimal getPromoDiscountPercent() {
+        return promoDiscountPercent != null ? promoDiscountPercent : BigDecimal.ZERO;
+    }
+
+    public void setPromoDiscountPercent(BigDecimal promoDiscountPercent) {
+        this.promoDiscountPercent = promoDiscountPercent != null ? promoDiscountPercent : BigDecimal.ZERO;
+    }
+
+    public int getPromoRoundingStep() {
+        return promoRoundingStep;
+    }
+
+    public void setPromoRoundingStep(int promoRoundingStep) {
+        this.promoRoundingStep = promoRoundingStep >= 1 ? promoRoundingStep : 1;
+    }
+
+    public BigDecimal getPromoRegularPrice() {
+        return promoRegularPrice != null ? promoRegularPrice : BigDecimal.ZERO;
+    }
+
+    public void setPromoRegularPrice(BigDecimal promoRegularPrice) {
+        this.promoRegularPrice = promoRegularPrice != null ? promoRegularPrice : BigDecimal.ZERO;
+    }
+
+    public List<PromoItem> getPromoItems() {
+        return promoItems;
+    }
+
+    public void setPromoItems(List<PromoItem> promoItems) {
+        this.promoItems = promoItems != null ? new ArrayList<>(promoItems) : new ArrayList<>();
+    }
+
+    public String getPromoItemsSummary() {
+        if (!promo || promoItems == null || promoItems.isEmpty()) {
+            return "";
+        }
+        return promoItems.stream()
+                .map(i -> i.getQuantityDisplay() + "x " + i.getComponentName())
+                .collect(Collectors.joining(" + "));
+    }
+
+    public String getDisplayNameWithBadge() {
+        return promo ? "[PROMO] " + name : name;
+    }
+
+    public boolean isSellingBelowCost() {
+        return costPrice != null && costPrice.compareTo(BigDecimal.ZERO) > 0
+                && salePrice != null && salePrice.compareTo(costPrice) < 0;
     }
 
     public boolean isLowStock() {

@@ -277,7 +277,7 @@ public class NuevaCompraDialog extends VBox {
     private void loadAllProducts() {
         try {
             allProducts.clear();
-            allProducts.addAll(controller.getServices().getProductService().searchProducts(""));
+            allProducts.addAll(controller.getServices().getProductService().getNonPromoProducts(""));
         } catch (Exception ex) {
             controller.setStatus("Error al cargar productos: " + ex.getMessage());
         }

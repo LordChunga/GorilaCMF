@@ -17,6 +17,7 @@ public class CartItem {
     private String unitType = "Unidad";
     private BigDecimal quantity = BigDecimal.ONE;
     private BigDecimal stockAvailable = BigDecimal.ZERO;
+    private boolean promo;
 
     public int getProductId() {
         return productId;
@@ -90,6 +91,14 @@ public class CartItem {
 
     public void setStockAvailable(BigDecimal stockAvailable) {
         this.stockAvailable = stockAvailable != null ? stockAvailable : BigDecimal.ZERO;
+    }
+
+    public boolean isPromo() {
+        return promo;
+    }
+
+    public void setPromo(boolean promo) {
+        this.promo = promo;
     }
 
     public BigDecimal getLineTotal() {

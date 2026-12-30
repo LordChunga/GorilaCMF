@@ -79,16 +79,50 @@ public class SqlServerVentaDao implements VentaDao {
                 String invoiceNumber = String.format("%s-%03d", todayPrefix, countToday + 1);
 
                 String updateStockSql = "UPDATE dbo.Products SET Stock = Stock - ? WHERE Id = ?;";
-                try (PreparedStatement ps = conn.prepareStatement(updateStockSql)) {
+                String checkPromoSql = "SELECT IsPromo FROM dbo.Products WHERE Id = ?;";
+                String selectPromoItemsSql = "SELECT ComponentProductId, Quantity FROM dbo.ProductPromoItems WHERE PromoProductId = ?;";
+                String insertPromoDeductionSql = """
+                        INSERT INTO dbo.VentasPromoComponentes (VentaId, PromoProductId, ComponentProductId, QuantityDeducted)
+                        VALUES (?, ?, ?, ?);
+                        """;
+
+                List<Object[]> promoDeductions = new ArrayList<>();
+                try (PreparedStatement upStockPs = conn.prepareStatement(updateStockSql);
+                     PreparedStatement checkPromoPs = conn.prepareStatement(checkPromoSql);
+                     PreparedStatement promoItemsPs = conn.prepareStatement(selectPromoItemsSql)) {
                     for (CartItem item : request.cartItems()) {
                         if (item.getProductId() == 0) {
                             continue;
                         }
-                        ps.setBigDecimal(1, item.getQuantity());
-                        ps.setInt(2, item.getProductId());
-                        ps.addBatch();
+                        boolean isPromo = item.isPromo();
+                        if (!isPromo) {
+                            checkPromoPs.setInt(1, item.getProductId());
+                            try (ResultSet rs = checkPromoPs.executeQuery()) {
+                                if (rs.next()) {
+                                    isPromo = rs.getBoolean("IsPromo");
+                                }
+                            }
+                        }
+                        if (isPromo) {
+                            promoItemsPs.setInt(1, item.getProductId());
+                            try (ResultSet rs = promoItemsPs.executeQuery()) {
+                                while (rs.next()) {
+                                    int compId = rs.getInt("ComponentProductId");
+                                    BigDecimal compQty = rs.getBigDecimal("Quantity");
+                                    BigDecimal totalDeduct = compQty.multiply(item.getQuantity());
+                                    upStockPs.setBigDecimal(1, totalDeduct);
+                                    upStockPs.setInt(2, compId);
+                                    upStockPs.addBatch();
+                                    promoDeductions.add(new Object[]{item.getProductId(), compId, totalDeduct});
+                                }
+                            }
+                        } else {
+                            upStockPs.setBigDecimal(1, item.getQuantity());
+                            upStockPs.setInt(2, item.getProductId());
+                            upStockPs.addBatch();
+                        }
                     }
-                    ps.executeBatch();
+                    upStockPs.executeBatch();
                 }
 
                 String insertVentaSql = """
@@ -151,6 +185,19 @@ public class SqlServerVentaDao implements VentaDao {
                         ps.addBatch();
                     }
                     ps.executeBatch();
+                }
+
+                if (!promoDeductions.isEmpty()) {
+                    try (PreparedStatement ps = conn.prepareStatement(insertPromoDeductionSql)) {
+                        for (Object[] row : promoDeductions) {
+                            ps.setString(1, ventaId);
+                            ps.setInt(2, (Integer) row[0]);
+                            ps.setInt(3, (Integer) row[1]);
+                            ps.setBigDecimal(4, (BigDecimal) row[2]);
+                            ps.addBatch();
+                        }
+                        ps.executeBatch();
+                    }
                 }
 
                 if (debtAmount.compareTo(BigDecimal.ZERO) > 0 && clientId != null) {
@@ -307,12 +354,33 @@ public class SqlServerVentaDao implements VentaDao {
                     }
                 }
 
+                java.util.Set<Integer> restoredPromoProductIds = new java.util.HashSet<>();
+                String selectPromoCompSql = "SELECT PromoProductId, ComponentProductId, QuantityDeducted FROM dbo.VentasPromoComponentes WHERE VentaId = ?;";
+                try (PreparedStatement ps = conn.prepareStatement(selectPromoCompSql)) {
+                    ps.setString(1, ventaId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            restoredPromoProductIds.add(rs.getInt("PromoProductId"));
+                            int compId = rs.getInt("ComponentProductId");
+                            BigDecimal qtyDeducted = rs.getBigDecimal("QuantityDeducted");
+                            try (PreparedStatement up = conn.prepareStatement(restoreByIdSql)) {
+                                up.setBigDecimal(1, qtyDeducted);
+                                up.setInt(2, compId);
+                                up.executeUpdate();
+                            }
+                        }
+                    }
+                }
+
                 try (PreparedStatement ps = conn.prepareStatement(selectDetallesSql)) {
                     ps.setString(1, ventaId);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
                             int prodId = rs.getInt("ProductoId");
                             boolean hasProdId = !rs.wasNull() && prodId > 0;
+                            if (hasProdId && restoredPromoProductIds.contains(prodId)) {
+                                continue;
+                            }
                             String nombre = rs.getString("ProductoNombre");
                             BigDecimal cantidad = rs.getBigDecimal("Cantidad");
 
@@ -359,6 +427,7 @@ public class SqlServerVentaDao implements VentaDao {
 
     @Override
     public void eliminarVenta(String ventaId) {
+        String deletePromoCompSql = "DELETE FROM dbo.VentasPromoComponentes WHERE VentaId = ?;";
         String deleteColaSql = "DELETE FROM dbo.FacturaColaPendiente WHERE VentaId = ?;";
         String deletePagosSql = "DELETE FROM dbo.VentasPagos WHERE VentaId = ?;";
         String deleteDetailsSql = "DELETE FROM dbo.VentasDetalle WHERE VentaId = ?;";
@@ -366,6 +435,10 @@ public class SqlServerVentaDao implements VentaDao {
         try (Connection conn = databaseConfig.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                try (PreparedStatement ps = conn.prepareStatement(deletePromoCompSql)) {
+                    ps.setString(1, ventaId);
+                    ps.executeUpdate();
+                }
                 try (PreparedStatement ps = conn.prepareStatement(deleteColaSql)) {
                     ps.setString(1, ventaId);
                     ps.executeUpdate();

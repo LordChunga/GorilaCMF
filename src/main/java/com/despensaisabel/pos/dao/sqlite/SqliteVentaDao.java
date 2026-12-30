@@ -76,16 +76,50 @@ public class SqliteVentaDao implements VentaDao {
                 String invoiceNumber = String.format("%s-%03d", now.format(INVOICE_DATE_FMT), countToday + 1);
 
                 String updateStockSql = "UPDATE Products SET Stock = Stock - ? WHERE Id = ?;";
-                try (PreparedStatement ps = conn.prepareStatement(updateStockSql)) {
+                String checkPromoSql = "SELECT IsPromo FROM Products WHERE Id = ?;";
+                String selectPromoItemsSql = "SELECT ComponentProductId, Quantity FROM ProductPromoItems WHERE PromoProductId = ?;";
+                String insertPromoDeductionSql = """
+                        INSERT INTO VentasPromoComponentes (VentaId, PromoProductId, ComponentProductId, QuantityDeducted)
+                        VALUES (?, ?, ?, ?);
+                        """;
+
+                List<Object[]> promoDeductions = new ArrayList<>();
+                try (PreparedStatement upStockPs = conn.prepareStatement(updateStockSql);
+                     PreparedStatement checkPromoPs = conn.prepareStatement(checkPromoSql);
+                     PreparedStatement promoItemsPs = conn.prepareStatement(selectPromoItemsSql)) {
                     for (CartItem item : request.cartItems()) {
                         if (item.getProductId() == 0) {
                             continue;
                         }
-                        ps.setDouble(1, item.getQuantity().doubleValue());
-                        ps.setInt(2, item.getProductId());
-                        ps.addBatch();
+                        boolean isPromo = item.isPromo();
+                        if (!isPromo) {
+                            checkPromoPs.setInt(1, item.getProductId());
+                            try (ResultSet rs = checkPromoPs.executeQuery()) {
+                                if (rs.next()) {
+                                    isPromo = rs.getInt("IsPromo") != 0;
+                                }
+                            }
+                        }
+                        if (isPromo) {
+                            promoItemsPs.setInt(1, item.getProductId());
+                            try (ResultSet rs = promoItemsPs.executeQuery()) {
+                                while (rs.next()) {
+                                    int compId = rs.getInt("ComponentProductId");
+                                    BigDecimal compQty = SqliteDateUtil.getDecimalQty(rs, "Quantity");
+                                    BigDecimal totalDeduct = compQty.multiply(item.getQuantity());
+                                    upStockPs.setDouble(1, totalDeduct.doubleValue());
+                                    upStockPs.setInt(2, compId);
+                                    upStockPs.addBatch();
+                                    promoDeductions.add(new Object[]{item.getProductId(), compId, totalDeduct});
+                                }
+                            }
+                        } else {
+                            upStockPs.setDouble(1, item.getQuantity().doubleValue());
+                            upStockPs.setInt(2, item.getProductId());
+                            upStockPs.addBatch();
+                        }
                     }
-                    ps.executeBatch();
+                    upStockPs.executeBatch();
                 }
 
                 String insertVentaSql = """
@@ -148,6 +182,19 @@ public class SqliteVentaDao implements VentaDao {
                         ps.addBatch();
                     }
                     ps.executeBatch();
+                }
+
+                if (!promoDeductions.isEmpty()) {
+                    try (PreparedStatement ps = conn.prepareStatement(insertPromoDeductionSql)) {
+                        for (Object[] row : promoDeductions) {
+                            ps.setString(1, ventaId);
+                            ps.setInt(2, (Integer) row[0]);
+                            ps.setInt(3, (Integer) row[1]);
+                            ps.setDouble(4, ((BigDecimal) row[2]).doubleValue());
+                            ps.addBatch();
+                        }
+                        ps.executeBatch();
+                    }
                 }
 
                 if (debtAmount.compareTo(BigDecimal.ZERO) > 0 && clientId != null) {
@@ -299,12 +346,33 @@ public class SqliteVentaDao implements VentaDao {
                     }
                 }
 
+                java.util.Set<Integer> restoredPromoProductIds = new java.util.HashSet<>();
+                String selectPromoCompSql = "SELECT PromoProductId, ComponentProductId, QuantityDeducted FROM VentasPromoComponentes WHERE VentaId = ?;";
+                try (PreparedStatement ps = conn.prepareStatement(selectPromoCompSql)) {
+                    ps.setString(1, ventaId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            restoredPromoProductIds.add(rs.getInt("PromoProductId"));
+                            int compId = rs.getInt("ComponentProductId");
+                            BigDecimal qtyDeducted = SqliteDateUtil.getDecimalQty(rs, "QuantityDeducted");
+                            try (PreparedStatement up = conn.prepareStatement(restoreByIdSql)) {
+                                up.setDouble(1, qtyDeducted.doubleValue());
+                                up.setInt(2, compId);
+                                up.executeUpdate();
+                            }
+                        }
+                    }
+                }
+
                 try (PreparedStatement ps = conn.prepareStatement(selectDetallesSql)) {
                     ps.setString(1, ventaId);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
                             int prodId = rs.getInt("ProductoId");
                             boolean hasProdId = !rs.wasNull() && prodId > 0;
+                            if (hasProdId && restoredPromoProductIds.contains(prodId)) {
+                                continue;
+                            }
                             String nombre = rs.getString("ProductoNombre");
                             BigDecimal cantidad = SqliteDateUtil.getDecimalQty(rs, "Cantidad");
 
@@ -353,6 +421,10 @@ public class SqliteVentaDao implements VentaDao {
         try (Connection conn = databaseConfig.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM VentasPromoComponentes WHERE VentaId = ?;")) {
+                    ps.setString(1, ventaId);
+                    ps.executeUpdate();
+                }
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM FacturaColaPendiente WHERE VentaId = ?;")) {
                     ps.setString(1, ventaId);
                     ps.executeUpdate();

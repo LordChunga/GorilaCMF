@@ -8,6 +8,7 @@ import com.despensaisabel.pos.ui.cell.CurrencyTableCell;
 import com.despensaisabel.pos.ui.dialog.BulkPriceAdjustDialog;
 import com.despensaisabel.pos.ui.dialog.CatalogTaxonomyDialog;
 import com.despensaisabel.pos.ui.dialog.ProductFormDialog;
+import com.despensaisabel.pos.ui.dialog.PromoFormDialog;
 import com.despensaisabel.pos.ui.util.AsyncRunner;
 import com.despensaisabel.pos.ui.util.UiButtonHelper;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -39,6 +40,8 @@ public class ProductsView extends VBox {
     private final AppStateController controller;
     private final ObservableList<Product> products = FXCollections.observableArrayList();
     private final TextField searchField = new TextField();
+    private final ComboBox<String> typeFilterCombo = new ComboBox<>(
+            FXCollections.observableArrayList("Todos", "Productos", "Promociones"));
     private final ComboBox<Category> categoryFilterCombo = new ComboBox<>();
     private final ComboBox<Brand> brandFilterCombo = new ComboBox<>();
     private final TableView<Product> table = new TableView<>(products);
@@ -62,15 +65,23 @@ public class ProductsView extends VBox {
         newBtn.getStyleClass().add("primary-button");
         newBtn.setOnAction(e -> openProductModal(null));
 
+        Button newPromoBtn = new Button("+ Nueva Promo");
+        newPromoBtn.getStyleClass().add("warning-button");
+        newPromoBtn.setOnAction(e -> openPromoModal(null));
+
         Button editBtn = new Button("Editar");
         editBtn.getStyleClass().add("rounded-button");
         editBtn.setOnAction(e -> {
             Product selected = table.getSelectionModel().getSelectedItem();
             if (selected == null) {
-                controller.setStatus("Seleccioná un producto de la tabla para editar.");
+                controller.setStatus("Seleccioná un producto o promoción de la tabla para editar.");
                 return;
             }
-            openProductModal(selected);
+            if (selected.isPromo()) {
+                openPromoModal(selected);
+            } else {
+                openProductModal(selected);
+            }
         });
 
         Button taxonomyBtn = new Button("Categorías y Marcas");
@@ -89,7 +100,7 @@ public class ProductsView extends VBox {
         exportBtn.getStyleClass().add("rounded-button");
         exportBtn.setOnAction(e -> exportCsv());
 
-        FlowPane headerActions = UiButtonHelper.createActionBar(8, 8, newBtn, editBtn, taxonomyBtn, bulkBtn, importBtn, exportBtn);
+        FlowPane headerActions = UiButtonHelper.createActionBar(8, 8, newBtn, newPromoBtn, editBtn, taxonomyBtn, bulkBtn, importBtn, exportBtn);
         VBox header = new VBox(10, titleBox, headerActions);
 
         // Main panel
@@ -102,7 +113,16 @@ public class ProductsView extends VBox {
         searchLabel.getStyleClass().add("muted-text");
         VBox searchCol = new VBox(5, searchLabel, searchField);
 
-        categoryFilterCombo.setPrefWidth(150);
+        typeFilterCombo.setValue("Todos");
+        typeFilterCombo.setPrefWidth(120);
+        typeFilterCombo.valueProperty().addListener((o, a, b) -> {
+            if (!updatingFilters) {
+                refreshProductsOnly();
+            }
+        });
+        VBox typeFilterCol = new VBox(5, mutedLabel("Tipo"), typeFilterCombo);
+
+        categoryFilterCombo.setPrefWidth(140);
         categoryFilterCombo.valueProperty().addListener((o, a, b) -> {
             if (!updatingFilters) {
                 refreshProductsOnly();
@@ -110,7 +130,7 @@ public class ProductsView extends VBox {
         });
         VBox catFilterCol = new VBox(5, mutedLabel("Categoría"), categoryFilterCombo);
 
-        brandFilterCombo.setPrefWidth(150);
+        brandFilterCombo.setPrefWidth(140);
         brandFilterCombo.valueProperty().addListener((o, a, b) -> {
             if (!updatingFilters) {
                 refreshProductsOnly();
@@ -132,7 +152,7 @@ public class ProductsView extends VBox {
         searchBtn.getStyleClass().add("primary-button");
         searchBtn.setOnAction(e -> refreshProductsOnly());
 
-        FlowPane filtersBar = UiButtonHelper.createActionBar(8, 8, catFilterCol, brandFilterCol, alertsBtn, searchBtn);
+        FlowPane filtersBar = UiButtonHelper.createActionBar(8, 8, typeFilterCol, catFilterCol, brandFilterCol, alertsBtn, searchBtn);
         filtersBar.setAlignment(Pos.BOTTOM_LEFT);
         VBox searchRow = new VBox(8, searchCol, filtersBar);
 
@@ -153,7 +173,7 @@ public class ProductsView extends VBox {
         barcodeCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getBarcode()));
 
         TableColumn<Product, String> nameCol = new TableColumn<>("Nombre");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getName()));
+        nameCol.setCellValueFactory(d -> new SimpleStringProperty(formatProductNameCell(d.getValue())));
 
         TableColumn<Product, String> catCol = new TableColumn<>("Categoría");
         catCol.setPrefWidth(105);
@@ -230,6 +250,7 @@ public class ProductsView extends VBox {
 
     private void refreshProductsOnly() {
         String query = searchField.getText();
+        String typeFilter = typeFilterCombo.getValue();
         Category selCat = categoryFilterCombo.getValue();
         Brand selBrand = brandFilterCombo.getValue();
         int catFilterId = selCat != null ? selCat.getId() : 0;
@@ -239,6 +260,8 @@ public class ProductsView extends VBox {
                 () -> controller.getServices().getProductService().searchProducts(query),
                 rows -> {
                     List<Product> filtered = rows.stream()
+                            .filter(p -> !"Productos".equals(typeFilter) || !p.isPromo())
+                            .filter(p -> !"Promociones".equals(typeFilter) || p.isPromo())
                             .filter(p -> catFilterId <= 0 || p.getCategoryId() == catFilterId)
                             .filter(p -> brandFilterId <= 0 || (p.getBrandId() != null && p.getBrandId() == brandFilterId))
                             .toList();
@@ -260,6 +283,23 @@ public class ProductsView extends VBox {
             controller.notifyDataChanged();
         });
         controller.showModal(dialog, true);
+    }
+
+    private void openPromoModal(Product promo) {
+        PromoFormDialog dialog = new PromoFormDialog(controller, promo, () -> {
+            refresh();
+            controller.notifyDataChanged();
+        });
+        controller.showModal(dialog, true);
+    }
+
+    private String formatProductNameCell(Product p) {
+        if (!p.isPromo()) {
+            return p.getName();
+        }
+        String warn = p.isSellingBelowCost() ? "\u26A0 " : "";
+        String summary = p.getPromoItemsSummary();
+        return warn + "[PROMO] " + p.getName() + (summary.isBlank() ? "" : " (" + summary + ")");
     }
 
     private void openTaxonomyModal() {

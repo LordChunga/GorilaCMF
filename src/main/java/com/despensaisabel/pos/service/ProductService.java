@@ -3,6 +3,9 @@ package com.despensaisabel.pos.service;
 import com.despensaisabel.pos.dao.ProductDao;
 import com.despensaisabel.pos.model.Product;
 import com.despensaisabel.pos.model.ProductImportResult;
+import com.despensaisabel.pos.model.PromoItem;
+import com.despensaisabel.pos.model.PromoPriceSummary;
+import com.despensaisabel.pos.model.PromoPricingMode;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -25,6 +28,14 @@ public class ProductService {
         return productDao.search(searchText);
     }
 
+    public List<Product> getNonPromoProducts(String searchText) {
+        return productDao.findNonPromoProducts(searchText);
+    }
+
+    public List<PromoItem> getPromoItems(int promoProductId) {
+        return productDao.findPromoItems(promoProductId);
+    }
+
     public List<Product> getAlertProducts() {
         return productDao.search("").stream()
                 .filter(Product::hasAlert)
@@ -39,6 +50,10 @@ public class ProductService {
     }
 
     public void saveProduct(Product product) {
+        if (product != null && product.isPromo()) {
+            savePromo(product);
+            return;
+        }
         validateProduct(product);
         boolean isUpdate = product.getId() > 0;
         productDao.save(product);
@@ -46,6 +61,57 @@ public class ProductService {
                 isUpdate ? "PRODUCTO_EDITADO" : "PRODUCTO_CREADO",
                 "Products",
                 product.getName() + " | Precio: $" + product.getSalePrice() + " | Stock: " + product.getStockDisplay());
+    }
+
+    public void savePromo(Product promo) {
+        if (promo == null) {
+            throw new ServiceException("Datos de promoción inválidos.");
+        }
+        promo.setPromo(true);
+        promo.setUnitType("Unidad");
+        if (promo.getName().isBlank()) {
+            throw new ServiceException("El nombre de la promoción es obligatorio.");
+        }
+        if (promo.getCategoryId() <= 0) {
+            throw new ServiceException("Seleccioná una categoría.");
+        }
+        if (promo.getPromoItems() == null || promo.getPromoItems().isEmpty()) {
+            throw new ServiceException("Agregá al menos un producto a la promoción.");
+        }
+        for (PromoItem item : promo.getPromoItems()) {
+            if (item.getComponentProductId() <= 0 || item.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ServiceException("Todos los componentes deben tener una cantidad mayor a 0.");
+            }
+        }
+        if (promo.getPromoPricingMode() == PromoPricingMode.DISCOUNT_PERCENT) {
+            BigDecimal pct = promo.getPromoDiscountPercent();
+            if (pct.compareTo(BigDecimal.ZERO) < 0 || pct.compareTo(new BigDecimal("99")) > 0) {
+                throw new ServiceException("El porcentaje de descuento debe estar entre 0% y 99%.");
+            }
+        } else if (promo.getSalePrice().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ServiceException("El precio de venta no puede ser negativo.");
+        }
+
+        PromoPriceSummary summary = PromoPricingCalculator.calculate(
+                promo.getPromoItems(),
+                promo.getPromoPricingMode(),
+                promo.getSalePrice(),
+                promo.getPromoDiscountPercent(),
+                promo.getPromoRoundingStep());
+        promo.setCostPrice(summary.costTotal());
+        promo.setSalePrice(summary.finalSalePrice());
+        promo.setStock(summary.availableStock());
+
+        boolean isUpdate = promo.getId() > 0;
+        productDao.save(promo);
+        String modeDesc = promo.getPromoPricingMode() == PromoPricingMode.DISCOUNT_PERCENT
+                ? promo.getPromoDiscountPercent().stripTrailingZeros().toPlainString() + "% OFF auto"
+                : "Precio fijo";
+        auditService.record(
+                isUpdate ? "PROMO_EDITADA" : "PROMO_CREADA",
+                "Products",
+                promo.getName() + " (" + modeDesc + ") | Venta: $" + promo.getSalePrice()
+                        + " | Costo: $" + promo.getCostPrice() + " | Items: " + promo.getPromoItems().size());
     }
 
     public void deleteProduct(int productId) {
